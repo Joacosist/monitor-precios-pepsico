@@ -1,0 +1,334 @@
+{
+  "name": "Precios Snacks · 16 · Evals del analista",
+  "nodes": [
+    {
+      "id": "37867866-3fb5-4d31-fab3-26e9006beb26",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 16 · Evals del analista\nCorre **15 preguntas típicas de vendedor** (tabla `evals_preguntas`) contra el agente (workflow 12) y mide el **% de aciertos**.\n- La respuesta correcta se calcula **con los datos de hoy** (`evals_generar()`), así el eval sigue valiendo aunque cambien los precios.\n- Tipos: **numero** (el monto tiene que aparecer, ±1%), **texto** (tiene que nombrar la cadena), **no_dato** (tiene que decir \"no tengo ese dato\" en vez de inventar).\n- Resultados en `evals_resultados` y resumen en `v_evals_resumen`.\n\nSe corre a mano (**Execute workflow**) o por el webhook `/webhook/evals-analista?t=<token_revision>`.",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "1d653f88-c979-2eb2-95e3-c1296153c8b6",
+      "name": "Correr a mano",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fb7616ad-71d1-ac09-2e48-4063781eb44c",
+      "name": "Correr por webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "evals-analista",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "26eed74d-76fb-7be6-c632-69f7e26b411d"
+    },
+    {
+      "id": "83ab9ced-be42-b4d4-5dce-3353fabad5a9",
+      "name": "Armar set de evals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select e.*, to_char(now() at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD HH24:MI') as corrida,\n       (cfg('token_revision') = $1 or $2 = 'manual') as autorizado\n  from evals_generar() e",
+        "options": {
+          "queryReplacement": "={{ [ $json.query?.t || '', $json.query ? 'webhook' : 'manual' ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "d3f40604-425f-d06b-e457-340d9712843c",
+      "name": "Autorizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        120
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter((i) => i.json.autorizado).map((i) => ({ json: { ...i.json, pregunta_eval: i.json.pregunta } }));"
+      }
+    },
+    {
+      "id": "b2b5d287-2156-6643-5214-b7398e562a01",
+      "name": "Una por una",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "29eabbe7-228a-044b-894c-977ffada9178",
+      "name": "Preparar pregunta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const e = $input.first().json;\nreturn [{ json: { ...e, pregunta: e.pregunta_eval, canal: 'eval', t0: Date.now() } }];"
+      }
+    },
+    {
+      "id": "70f0cfa2-5151-ce60-cda2-fbfccfd6f184",
+      "name": "Agente analista (12)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        240
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WF_AGENTE"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "dc9d627d-c36f-fc7c-67a7-64ebc47724f4",
+      "name": "Corregir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Preparar pregunta').first().json;\nconst resp = String($input.first().json.respuesta || '');\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\n// números de la respuesta: \"$ 1.234,50\" → 1234.5 ; \"1500\" → 1500\nconst numeros = (resp.match(/\\d[\\d.,]*/g) || []).map((t) => {\n  let x = t.replace(/[.,]$/, '');\n  if (/,\\d{1,2}$/.test(x)) x = x.replace(/\\./g, '').replace(',', '.');\n  else x = x.replace(/[.,](?=\\d{3}(\\D|$))/g, '').replace(',', '.');\n  return Number(x);\n}).filter(Number.isFinite);\nconst NO_DATO = /no tengo (ese|el|esos|datos?)|no (cuento|dispongo) con|no (hay|encontr\\w*) (datos|informaci|registros|ese)|no puedo|no relev/;\nlet ok = false, detalle = '';\nif (e.tipo === 'no_dato') { ok = NO_DATO.test(norm(resp)); detalle = ok ? 'dijo que no tiene el dato' : 'respondió algo en vez de decir que no tiene el dato'; }\nelse if (e.tipo === 'numero') {\n  const esperado = Number(e.esperado);\n  const tol = Math.max(Math.abs(esperado) * Number(e.tolerancia_pct || 1) / 100, 0.5);\n  ok = numeros.some((n) => Math.abs(n - esperado) <= tol);\n  detalle = ok ? 'el monto coincide' : `esperaba ${esperado}; encontró ${numeros.slice(0, 6).join(', ') || 'ningún número'}`;\n} else {\n  ok = norm(resp).includes(norm(e.esperado));\n  detalle = ok ? 'nombra la respuesta correcta' : `esperaba que mencione \"${e.esperado}\"`;\n}\nreturn [{ json: { corrida: e.corrida, pregunta_id: e.id, pregunta: e.pregunta_eval, tipo: e.tipo, esperado: e.esperado,\n  respuesta: resp.slice(0, 2000), ok, detalle, latencia_ms: Date.now() - e.t0 } }];"
+      }
+    },
+    {
+      "id": "5f92b3b3-3c4c-b6f8-14b9-d84467cd5bf7",
+      "name": "Guardar resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1680,
+        240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into evals_resultados (corrida, pregunta_id, pregunta, tipo, esperado, respuesta, ok, detalle, latencia_ms)\nvalues ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
+        "options": {
+          "queryReplacement": "={{ [ $json.corrida, $json.pregunta_id, $json.pregunta, $json.tipo, $json.esperado, $json.respuesta, $json.ok, $json.detalle, $json.latencia_ms ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "62ffcd44-de9c-066b-2916-b96dd55e95db",
+      "name": "Pausa (límite gratis)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        240
+      ],
+      "parameters": {
+        "amount": 7
+      },
+      "webhookId": "d19b6f94-36a0-c1e0-888c-08081bfbb8e7"
+    },
+    {
+      "id": "ac8ce86a-b48c-fd56-24df-61d1282bb33b",
+      "name": "Resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r.*, (select jsonb_agg(jsonb_build_object('id', pregunta_id, 'ok', ok, 'pregunta', pregunta, 'detalle', detalle) order by pregunta_id)\n                 from evals_resultados where corrida = r.corrida) as detalle\n  from v_evals_resumen r where r.corrida = $1",
+        "options": {
+          "queryReplacement": "={{ [ $('Armar set de evals').first().json.corrida ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Correr a mano": {
+      "main": [
+        [
+          {
+            "node": "Armar set de evals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correr por webhook": {
+      "main": [
+        [
+          {
+            "node": "Armar set de evals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar set de evals": {
+      "main": [
+        [
+          {
+            "node": "Autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorizado": {
+      "main": [
+        [
+          {
+            "node": "Una por una",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Una por una": {
+      "main": [
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar pregunta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar pregunta": {
+      "main": [
+        [
+          {
+            "node": "Agente analista (12)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente analista (12)": {
+      "main": [
+        [
+          {
+            "node": "Corregir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Corregir": {
+      "main": [
+        [
+          {
+            "node": "Guardar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar resultado": {
+      "main": [
+        [
+          {
+            "node": "Pausa (límite gratis)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pausa (límite gratis)": {
+      "main": [
+        [
+          {
+            "node": "Una por una",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
