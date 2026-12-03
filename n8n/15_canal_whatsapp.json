@@ -1,0 +1,497 @@
+{
+  "name": "Precios Snacks · 15 · Analista por voz · WhatsApp",
+  "nodes": [
+    {
+      "id": "6badcf11-09d8-2e4e-1675-d750e67424db",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 15 · Canal WhatsApp (Cloud API de Meta)\n1. **WhatsApp Trigger** recibe el mensaje (n8n registra y verifica el webhook en Meta al activar).\n2. Descarga el audio (.ogg/opus) por la Graph API y llama al **Núcleo de voz** (workflow 13).\n3. Sube el MP3 y lo manda como **audio**; si el TTS falla, contesta por **texto**.\n\n**Credenciales:** \"WhatsApp OAuth (analista por voz)\" (App ID + App Secret, para el trigger) y \"WhatsApp (analista por voz)\" (Access token + WhatsApp Business Account ID). Con el número de prueba de Meta sólo podés escribirle desde los números que agregues como destinatarios.",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "29cc000b-1862-e756-1dac-4f6d8a429540",
+      "name": "Mensaje de WhatsApp",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "messages"
+        ]
+      },
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "CRED_WHATSAPP_TRIGGER",
+          "name": "WhatsApp OAuth (analista por voz)"
+        }
+      },
+      "webhookId": "8221b3db-6c17-69dc-624d-3bf807b04e50"
+    },
+    {
+      "id": "ef61d523-dba2-162c-5719-1ac5e7a51272",
+      "name": "Leer mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Ignora avisos de estado (entregado/leído): sólo procesa mensajes nuevos.\nconst v = $input.first().json;\nconst m = (v.messages || [])[0];\nif (!m) return [];\nconst audio = m.audio || m.voice || null;\nreturn [{ json: { from: m.from, phone_number_id: v.metadata?.phone_number_id, media_id: audio?.id || null,\n  mime: audio?.mime_type || 'audio/ogg', texto: m.text?.body || null } }];"
+      }
+    },
+    {
+      "id": "594ebf29-0858-11ff-8729-4c4b799e039c",
+      "name": "¿Mandó audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6c4186c4-0f62-c2bc-b3d2-c2ce97c7e211",
+              "leftValue": "={{ Boolean($json.media_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "47e90d03-409b-18a4-055d-0baa595a2fcd",
+      "name": "URL del audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.media_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CRED_WHATSAPP",
+          "name": "WhatsApp (analista por voz)"
+        }
+      }
+    },
+    {
+      "id": "38938e4a-9982-fb4b-8bbb-c29e6a5ec673",
+      "name": "Descargar audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CRED_WHATSAPP",
+          "name": "WhatsApp (analista por voz)"
+        }
+      }
+    },
+    {
+      "id": "35cd9944-9041-1776-fd7e-3995ada1f4b0",
+      "name": "Audio a base64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const m = $('Leer mensaje').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nreturn [{ json: { canal: 'whatsapp', usuario: m.from, mime: m.mime, audio_base64: buf.toString('base64') } }];"
+      }
+    },
+    {
+      "id": "f0228641-7f47-11d2-9391-302b636da06e",
+      "name": "Sólo texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const m = $input.first().json;\nreturn [{ json: { canal: 'whatsapp', usuario: m.from, texto: m.texto || '' } }];"
+      }
+    },
+    {
+      "id": "3b2b73b2-2b60-59e9-cf3d-02c4126ae779",
+      "name": "Núcleo de voz (13)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WF_NUCLEO_VOZ"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "a769ba3b-7a6a-78a1-7966-55e5b3da437a",
+      "name": "Preparar respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst m = $('Leer mensaje').first().json;\nconst base = { to: m.from, phone_number_id: m.phone_number_id, texto: r.respuesta, con_audio: Boolean(r.audio_base64) };\nif (!r.audio_base64) return [{ json: base }];\nreturn [{ json: base, binary: { data: { data: r.audio_base64, mimeType: 'audio/mpeg', fileName: 'respuesta.mp3' } } }];"
+      }
+    },
+    {
+      "id": "894e0cc7-8933-558e-4c98-03bda59f69d1",
+      "name": "¿Hay audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9964bad1-c71b-053a-5fba-08ab98e3468e",
+              "leftValue": "={{ $json.con_audio }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c54adc6f-239f-62a2-db17-1ab13846e4bd",
+      "name": "Subir audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.phone_number_id }}/media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formData",
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "parameterType": "formData",
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CRED_WHATSAPP",
+          "name": "WhatsApp (analista por voz)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f58bfeb8-7444-1938-7a17-ea19942c1a4b",
+      "name": "Mandar audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Preparar respuesta').first().json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Preparar respuesta').first().json.to, type: 'audio', audio: { id: $json.id } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CRED_WHATSAPP",
+          "name": "WhatsApp (analista por voz)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "8db9bfc2-a036-79a3-4d36-03a6b93e1c11",
+      "name": "Mandar texto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Preparar respuesta').first().json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Preparar respuesta').first().json.to, type: 'text', text: { body: $('Preparar respuesta').first().json.texto } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CRED_WHATSAPP",
+          "name": "WhatsApp (analista por voz)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mensaje de WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Leer mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer mensaje": {
+      "main": [
+        [
+          {
+            "node": "¿Mandó audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mandó audio?": {
+      "main": [
+        [
+          {
+            "node": "URL del audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sólo texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "URL del audio": {
+      "main": [
+        [
+          {
+            "node": "Descargar audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar audio": {
+      "main": [
+        [
+          {
+            "node": "Audio a base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio a base64": {
+      "main": [
+        [
+          {
+            "node": "Núcleo de voz (13)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sólo texto": {
+      "main": [
+        [
+          {
+            "node": "Núcleo de voz (13)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Núcleo de voz (13)": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar respuesta": {
+      "main": [
+        [
+          {
+            "node": "¿Hay audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay audio?": {
+      "main": [
+        [
+          {
+            "node": "Subir audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mandar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir audio": {
+      "main": [
+        [
+          {
+            "node": "Mandar audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mandar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandar audio": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mandar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

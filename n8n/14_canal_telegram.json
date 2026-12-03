@@ -1,0 +1,391 @@
+{
+  "name": "Precios Snacks · 14 · Analista por voz · Telegram",
+  "nodes": [
+    {
+      "id": "3ed7b182-7d2b-f626-8af5-c445d87023b1",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 14 · Canal Telegram (plan B, sin burocracia)\n1. Recibe el mensaje (audio de voz o texto) del bot.\n2. Descarga el audio y llama al **Núcleo de voz** (workflow 13).\n3. Contesta con un **audio** (MP3) y, si el TTS falla, con **texto**.\n\n**Credencial:** \"Telegram (analista por voz)\" con el token de @BotFather. Al activar el workflow, n8n registra el webhook solo.",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "03f84692-de16-a048-70e9-9b051968471d",
+      "name": "Mensaje de Telegram",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram (analista por voz)"
+        }
+      },
+      "webhookId": "40e1427c-1c00-e0fa-8428-ef2c2543401c"
+    },
+    {
+      "id": "29f32e09-d5e5-baf3-ca2e-a46a4431dc3c",
+      "name": "Leer mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const m = $input.first().json.message || {};\nconst audio = m.voice || m.audio || null;\nreturn [{ json: { chat_id: m.chat?.id, usuario: String(m.from?.id || m.chat?.id || ''), file_id: audio?.file_id || null,\n  mime: audio?.mime_type || 'audio/ogg', texto: m.text || m.caption || null } }];"
+      }
+    },
+    {
+      "id": "0a86aaa4-e1fa-938f-512e-2bbf455fc1be",
+      "name": "¿Mandó audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6c4186c4-0f62-c2bc-b3d2-c2ce97c7e211",
+              "leftValue": "={{ Boolean($json.file_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "eb314934-d37c-e535-d930-7dcf3c05dd42",
+      "name": "Descargar audio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.file_id }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram (analista por voz)"
+        }
+      }
+    },
+    {
+      "id": "92f0ab14-dfe4-9ced-e471-a5e706c514e8",
+      "name": "Audio a base64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const m = $('Leer mensaje').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nreturn [{ json: { canal: 'telegram', usuario: m.usuario, chat_id: m.chat_id, mime: m.mime, audio_base64: buf.toString('base64') } }];"
+      }
+    },
+    {
+      "id": "3907f1af-0928-f2dc-3978-831b900a9770",
+      "name": "Sólo texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const m = $input.first().json;\nreturn [{ json: { canal: 'telegram', usuario: m.usuario, chat_id: m.chat_id, texto: m.texto || '' } }];"
+      }
+    },
+    {
+      "id": "baecc212-55c7-c61b-f839-27df6f312143",
+      "name": "Núcleo de voz (13)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WF_NUCLEO_VOZ"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "19f53c37-7bd5-2694-e59b-57752c5a4fa6",
+      "name": "Preparar respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst chat_id = $('Leer mensaje').first().json.chat_id;\nif (!r.audio_base64) return [{ json: { chat_id, texto: r.respuesta, con_audio: false } }];\nreturn [{ json: { chat_id, texto: r.respuesta, con_audio: true },\n  binary: { data: { data: r.audio_base64, mimeType: 'audio/mpeg', fileName: 'respuesta.mp3' } } }];"
+      }
+    },
+    {
+      "id": "ebdafc56-4aa1-fad1-9c2a-c0e082ada7b3",
+      "name": "¿Hay audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9964bad1-c71b-053a-5fba-08ab98e3468e",
+              "leftValue": "={{ $json.con_audio }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5dd6cf61-a8e1-fb10-a605-01b3d8393cfd",
+      "name": "Responder con audio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        -120
+      ],
+      "parameters": {
+        "operation": "sendAudio",
+        "chatId": "={{ $json.chat_id }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "title": "Analista de precios",
+          "performer": "Monitor PepsiCo"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram (analista por voz)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "089ced95-587a-ac2e-1b06-27f2d5912372",
+      "name": "Responder con texto",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        120
+      ],
+      "parameters": {
+        "chatId": "={{ $('Preparar respuesta').first().json.chat_id }}",
+        "text": "={{ $('Preparar respuesta').first().json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram (analista por voz)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mensaje de Telegram": {
+      "main": [
+        [
+          {
+            "node": "Leer mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer mensaje": {
+      "main": [
+        [
+          {
+            "node": "¿Mandó audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mandó audio?": {
+      "main": [
+        [
+          {
+            "node": "Descargar audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sólo texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar audio": {
+      "main": [
+        [
+          {
+            "node": "Audio a base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio a base64": {
+      "main": [
+        [
+          {
+            "node": "Núcleo de voz (13)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sólo texto": {
+      "main": [
+        [
+          {
+            "node": "Núcleo de voz (13)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Núcleo de voz (13)": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar respuesta": {
+      "main": [
+        [
+          {
+            "node": "¿Hay audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay audio?": {
+      "main": [
+        [
+          {
+            "node": "Responder con audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder con texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder con audio": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Responder con texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

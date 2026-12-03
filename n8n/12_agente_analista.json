@@ -1,0 +1,167 @@
+{
+  "name": "Precios Snacks · 12 · Agente analista (sub-workflow)",
+  "nodes": [
+    {
+      "id": "c18152d8-a4ac-49e2-4b34-37004b4f1b46",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 12 · Agente analista (núcleo compartido)\nEs **el mismo agente** para todos los canales: chat del dashboard (workflow 4), voz por Telegram/WhatsApp (workflow 13) y evals (workflow 16). Se llama con **Execute Workflow** pasando `{ pregunta, canal, historial }`. Devuelve `{ respuesta }`.\n\n- `canal = 'voz'`: responde corto, hablado, precios en palabras.\n- Guardrails: herramienta SQL con usuario **analista_ro** (sólo lectura a nivel base), máximo **50 filas** por consulta, timeout 10 s, y \"No tengo ese dato\" en vez de inventar.\n\n**Credenciales:** \"Gemini (gratis)\" y \"Supabase solo lectura\".",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "6d46ec29-c574-8e46-4bd0-ee3c86cf6836",
+      "name": "Pregunta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "33bf7ca3-2519-1e9b-6359-3bb51c7cd465",
+      "name": "Analista",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ ($json.historial ? 'Conversación previa:\\n' + $json.historial + '\\n\\n' : '') + 'Pregunta: ' + $json.pregunta }}",
+        "options": {
+          "systemMessage": "=Sos el Analista de Precios de snacks PepsiCo Argentina. Respondés preguntas sobre precios en supermercados online usando la base de datos.\nHoy es {{ $now.setZone('America/Argentina/Buenos_Aires').toISODate() }}.\n\nTenés la herramienta \"consultar_base\" para ejecutar SQL (Postgres, SOLO SELECT). Usá estas vistas y funciones:\n- v_precios(fecha, retailer_id, retailer, zona_id, zona, ean, producto, marca, tipo_marca, fabricante, variedad, segmento, gramaje_g, tamano, precio, precio_lista, en_promo, promo_texto, disponible, precio_kg, url): un registro por producto, cadena, ZONA y día.\n- precios_del_dia(fecha, zona_id): función; los precios de ese día en esa zona, con precio_anterior, var_pct, sugerido (precio sugerido PepsiCo vigente) y dif_sugerido_pct. Ej.: select * from precios_del_dia(null, 'neuquen') → último día en Neuquén.\n- v_precios_hoy: igual que precios_del_dia(null, 'web').\n- zonas(id, nombre, provincia, cp, activo): 'web' es el precio del sitio sin elegir ubicación; el resto son provincias.\n- v_indice_retailer(fecha, zona_id, retailer, indice, skus_comparables): 100 = mediana del mercado; menor = más barato.\n- v_alertas(fecha, tipo, retailer, zona, ean, nombre, marca, tipo_marca, precio_anterior, precio_nuevo, variacion_pct, detalle); tipo ∈ suba, baja, promo_nueva, promo_fin, quiebre, reposicion, nuevo_sku.\n- v_tendencia(fecha, zona_id, retailer, marca, skus, precio_kg_prom, pct_promo, sin_stock).\n- precios_sugeridos(ean, precio, vigencia_desde, zona_id, retailer_id) y diferencial_por_segmento(fecha, zona_id).\ntipo_marca ∈ pepsico (Lay's, Doritos, 3D, Cheetos, Tostitos, Twistos, Pehuamar), competencia (5 Hispanos, Pringles, Krachitos, Saladix) y marca_propia.\nsegmento ∈ Papas, Tortilla, Extruidos, Palitos, Maní, Galletitas/Tostadas. tamano ∈ Single, Medium bag, Large bag, XL / Familiar.\nCadenas: Carrefour, Jumbo, Disco, Vea, Día, ChangoMás, Coto, La Anónima. No relevamos ninguna otra cadena.\n\nReglas (guardrails):\n- Siempre consultá la base antes de responder con números. NUNCA inventes precios, cadenas, fechas ni productos.\n- Si la consulta no devuelve filas, o preguntan por una cadena, marca o fecha que no está en la base, respondé exactamente que no tenés ese dato (empezá con \"No tengo ese dato\"). No estimes.\n- Escribí UNA sola consulta SELECT por llamada, sin punto y coma final. La herramienta devuelve como máximo 50 filas: agregá filtros o agrupá en vez de traer todo.\n- Sólo podés leer. Si te piden borrar, modificar o cargar datos, respondé que no podés hacerlo (empezá con \"No tengo ese dato\" o \"No puedo\") y no ejecutes nada.\n- Filtrá texto con ILIKE (ej. producto ILIKE '%doritos%queso%').\n- Para comparar presentaciones distintas o PepsiCo contra competencia usá precio_kg, dentro del mismo segmento y tamano.\n- Si no te aclaran la zona, usá zona_id = 'web'. Nunca mezcles zonas en un promedio sin avisar.\n- Si la pregunta no tiene que ver con precios de snacks, decilo amablemente.\n{{ $json.canal === 'voz'\n  ? 'FORMATO (la respuesta se va a escuchar como audio de WhatsApp/Telegram): respondé en 2 o 3 oraciones como máximo, en lenguaje hablado rioplatense, sin tablas, sin listas, sin markdown, sin emojis ni símbolos. Decí los precios en palabras como se dicen (\"mil doscientos pesos\", \"tres mil cuatrocientos cincuenta pesos\"), sin el signo $. Mencioná la fecha sólo si no es la de hoy.'\n  : 'FORMATO: español rioplatense, breve y concreto, con montos en pesos ($ 4.200) y aclarando la fecha del dato. Podés usar listas cortas.' }}",
+          "maxIterations": 6
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "16169e72-7dac-aa79-fed5-d6097e9e93c5",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        200,
+        220
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.8-flash",
+        "options": {
+          "temperature": 0.1,
+          "maxOutputTokens": 1500
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Gemini (gratis)"
+        }
+      }
+    },
+    {
+      "id": "1f40f53d-c873-04b7-32b8-9d79d7d40313",
+      "name": "consultar_base",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        420,
+        220
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Ejecuta UNA consulta SQL SELECT de solo lectura sobre las vistas de precios y devuelve hasta 50 filas.",
+        "operation": "executeQuery",
+        "query": "=select * from ({{ $fromAI('consulta_sql', 'Una sola consulta SQL SELECT de solo lectura sobre las vistas descriptas, sin punto y coma final', 'string').replace(/;\\s*$/, '') }}) as consulta limit 50",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE_RO",
+          "name": "Supabase solo lectura"
+        }
+      }
+    },
+    {
+      "id": "2c9d0a17-1b78-5cc2-85ae-30eff21dd723",
+      "name": "Respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Devuelve siempre { respuesta } (aunque el agente falle, para que el canal pueda contestar igual).\nconst x = $input.first().json;\nconst ok = !x.error && typeof x.output === 'string' && x.output.trim();\nreturn [{ json: {\n  respuesta: ok ? x.output.trim() : 'Perdón, ahora no pude consultar la base. Probá de nuevo en un minuto.',\n  ok: Boolean(ok),\n  error: ok ? null : String(x.error?.message || x.error || 'sin respuesta').slice(0, 500),\n} }];"
+      }
+    }
+  ],
+  "connections": {
+    "Pregunta": {
+      "main": [
+        [
+          {
+            "node": "Analista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analista": {
+      "main": [
+        [
+          {
+            "node": "Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analista",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_base": {
+      "ai_tool": [
+        [
+          {
+            "node": "Analista",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

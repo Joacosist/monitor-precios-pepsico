@@ -1,0 +1,452 @@
+{
+  "name": "Precios Snacks · 13 · Núcleo de voz (STT → agente → TTS)",
+  "nodes": [
+    {
+      "id": "027ff588-0b69-0a4c-466f-dc0cd8ba70b8",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 13 · Núcleo de voz\nSub-workflow que **no sabe de qué canal viene el audio**. Lo llaman el workflow 14 (Telegram) y el 15 (WhatsApp) con:\n`{ canal, usuario, audio_base64, mime, texto }`\n\n1. **STT**: Gemini (`gemini-3.5-flash-lite`, free tier) transcribe el audio.\n2. **Agente**: llama al workflow 12 con `canal = 'voz'`.\n3. **TTS**: ElevenLabs (free tier) → MP3. Si falla, el canal contesta por texto.\n4. Guarda la interacción en `consultas_voz` (usuario hasheado, latencia, ok/error).",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "4674f326-80c4-f86d-233f-ca6857726e84",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "1e87d497-c5d8-cfc4-c7f3-fc4118976429",
+      "name": "Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select cfg('modelo_stt') as modelo_stt, cfg('elevenlabs_voice_id') as voz",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "94035fd9-7055-532c-9712-e7756ab4ef25",
+      "name": "Preparar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Entrada').first().json;\nreturn [{ json: { ...e, ...$input.first().json, inicio: Date.now(), tiene_audio: Boolean(e.audio_base64) } }];"
+      }
+    },
+    {
+      "id": "0a1ee4de-7d30-9a9c-1389-554d2f29ef55",
+      "name": "¿Es audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8bc6de7a-d50f-956e-a0b1-48e3139423d7",
+              "leftValue": "={{ $json.tiene_audio }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4fb795c5-2be1-9f74-c809-7c6c27ae2b13",
+      "name": "Transcribir (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.modelo_stt }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [\n  { text: 'Transcribí este audio de un vendedor de snacks en Argentina. Devolvé SOLO el texto que dice, en español, sin comillas ni comentarios. Si no se entiende nada, devolvé exactamente: [inaudible]' },\n  { inline_data: { mime_type: ($json.mime || 'audio/ogg').split(';')[0], data: $json.audio_base64 } } ] }],\n  generationConfig: { temperature: 0 } }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Gemini (gratis)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "09ee965e-708e-d1e7-46bb-60a319836d2e",
+      "name": "Texto transcripto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst p = $('Preparar').first().json;\nconst texto = (r.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim();\nreturn [{ json: { ...p, audio_base64: undefined, transcripcion: texto && texto !== '[inaudible]' ? texto : null,\n  error_stt: r.error ? String(r.error.message || r.error).slice(0, 300) : (!texto ? 'transcripción vacía' : null) } }];"
+      }
+    },
+    {
+      "id": "9b3240be-e49d-6984-6016-4655f2e31ca7",
+      "name": "Texto escrito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nreturn [{ json: { ...p, transcripcion: String(p.texto || '').trim() || null, error_stt: null } }];"
+      }
+    },
+    {
+      "id": "e9a3a641-10a5-e462-c1b9-28a3cb48e8d3",
+      "name": "Pregunta al agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nif (!p.transcripcion) return [{ json: { ...p, sin_pregunta: true, pregunta: '' } }];\nreturn [{ json: { ...p, sin_pregunta: false, pregunta: p.transcripcion, canal_origen: p.canal, canal: 'voz' } }];"
+      }
+    },
+    {
+      "id": "59fdf7f2-75b3-e7a3-5ea5-c4d0d1c9bea0",
+      "name": "Agente analista (12)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WF_AGENTE"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "aa43d4c7-4610-de20-0880-6392d29eff30",
+      "name": "Texto para voz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Pregunta al agente').first().json;\nconst a = $input.first().json;\nconst respuesta = p.sin_pregunta\n  ? 'Perdón, no pude entender el audio. ¿Me lo repetís un poco más cerca del micrófono?'\n  : (a.respuesta || 'Perdón, no pude responder.');\n// limpieza para que suene natural: sin markdown, sin símbolos\nconst hablado = respuesta.replace(/[*_#`>|]/g, '').replace(/\\$\\s?/g, '').replace(/\\s+/g, ' ').trim().slice(0, 600);\nreturn [{ json: { ...p, canal: p.canal_origen || p.canal, respuesta, hablado, ok_agente: p.sin_pregunta ? false : a.ok !== false, error_agente: a.error || null } }];"
+      }
+    },
+    {
+      "id": "36b4fd18-a260-0a67-1153-10ce511ef22f",
+      "name": "Hablar (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.elevenlabs.io/v1/text-to-speech/{{ $('Config').first().json.voz }}?output_format=mp3_44100_64",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.hablado, model_id: 'eleven_flash_v2_5', language_code: 'es' }) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audio"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CRED_ELEVENLABS",
+          "name": "ElevenLabs (voz)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "76bf9dbb-e377-3bd8-8349-a2ce2186c3c1",
+      "name": "Armar salida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Junta todo, convierte el audio a base64 para devolverlo al canal y calcula la latencia.\nconst p = $('Texto para voz').first().json;\nconst item = $input.first();\nlet audio_base64 = null, error_tts = null;\nif (item.binary?.audio) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'audio');\n  if (buf.length > 1000) audio_base64 = buf.toString('base64'); else error_tts = 'audio vacío';\n} else {\n  error_tts = String(item.json?.error?.message || item.json?.error || 'TTS no disponible').slice(0, 300);\n}\nconst errores = [p.error_stt, p.error_agente, error_tts].filter(Boolean);\nreturn [{ json: {\n  canal: p.canal, usuario: p.usuario, transcripcion: p.transcripcion, respuesta: p.respuesta,\n  audio_base64, mime_audio: audio_base64 ? 'audio/mpeg' : null,\n  latencia_ms: Date.now() - p.inicio, ok: p.ok_agente && Boolean(p.transcripcion),\n  error: errores.length ? errores.join(' | ') : null,\n} }];"
+      }
+    },
+    {
+      "id": "19319f2a-e6a7-cdde-b970-457bc99a819c",
+      "name": "Guardar en consultas_voz",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select registrar_consulta_voz($1, $2, $3, $4, $5, $6, $7, $8) as id",
+        "options": {
+          "queryReplacement": "={{ [ $json.canal, $json.usuario, $json.transcripcion, $json.respuesta, $json.latencia_ms, Boolean($json.audio_base64), $json.ok, $json.error ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2495cf97-7c40-59b2-f05b-7580a5fc5385",
+      "name": "Devolver al canal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $('Armar salida').first().json }];"
+      }
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar": {
+      "main": [
+        [
+          {
+            "node": "¿Es audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es audio?": {
+      "main": [
+        [
+          {
+            "node": "Transcribir (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Texto escrito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Texto transcripto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texto transcripto": {
+      "main": [
+        [
+          {
+            "node": "Pregunta al agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texto escrito": {
+      "main": [
+        [
+          {
+            "node": "Pregunta al agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pregunta al agente": {
+      "main": [
+        [
+          {
+            "node": "Agente analista (12)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente analista (12)": {
+      "main": [
+        [
+          {
+            "node": "Texto para voz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texto para voz": {
+      "main": [
+        [
+          {
+            "node": "Hablar (ElevenLabs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hablar (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Armar salida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar salida": {
+      "main": [
+        [
+          {
+            "node": "Guardar en consultas_voz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en consultas_voz": {
+      "main": [
+        [
+          {
+            "node": "Devolver al canal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
