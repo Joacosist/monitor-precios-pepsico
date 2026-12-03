@@ -1,0 +1,178 @@
+{
+  "name": "Precios Snacks · 10 · Revisión de normalización (mail diario 8:50)",
+  "nodes": [
+    {
+      "id": "62ec6aba-6ad2-8e65-af3c-4ee5f63a5144",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 10 · Mail diario de revisión\nDespués del Normalizador (8:31), a las **8:50** manda un mail con:\n- **Necesitan tu aprobación** (*human in the loop*): productos con confianza **baja**. No entran al dashboard ni a las alertas hasta que alguien los apruebe, corrija o descarte.\n- **Lo que el sistema decidió solo** (*human on the loop*): nuevos SKUs con confianza alta o media, ya aplicados, con link para corregir o revertir.\n\nLos botones abren la página de revisión (workflow 11). Si no hay nada nuevo, no manda mail.",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "6a0d92c8-b45e-3fab-a2f5-7db5ec3662c3",
+      "name": "Todos los días 8:50",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "50 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4aff5203-b4d1-2666-084e-4706fd8b6f6e",
+      "name": "Leer revisión",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select revision_pendiente(1) as r, cfg('mail_alertas') as destinatario, coalesce(cfg('mail_remitente'), cfg('mail_alertas')) as remitente,\n       cfg('url_n8n') as url_n8n, cfg('link_dashboard') as link_dashboard, cfg('token_revision') as token",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "c29a3c1f-f4b3-2824-909f-70a955cff0e9",
+      "name": "Armar mail de revisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst r = typeof c.r === 'string' ? JSON.parse(c.r) : c.r;\nconst pend = r.pendientes || [], auto = r.automaticos || [];\nif (!pend.length && !auto.length) return [];\n\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst marco = (titulo, subtitulo, cuerpo) => `<!doctype html><html><body style=\"margin:0;background:#f4f4f2\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f2;padding:24px 0\"><tr><td align=\"center\">\n<table width=\"680\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#ffffff;border-radius:10px;padding:28px;font-family:Segoe UI,Arial,sans-serif;color:#0b0b0b\">\n<tr><td>\n  <div style=\"font-size:12px;color:#52514e;text-transform:uppercase;letter-spacing:.06em\">Monitor de precios · Snacks PepsiCo</div>\n  <h1 style=\"margin:4px 0 2px;font-size:22px\">${titulo}</h1>\n  <div style=\"font-size:13px;color:#52514e\">${subtitulo}</div>\n  ${cuerpo}\n  <p style=\"margin:28px 0 0;font-size:11px;color:#898781\">Aviso automático de n8n. Si la misma falla se repite, no vas a recibir otro mail hasta mañana.</p>\n</td></tr></table></td></tr></table></body></html>`;\nconst boton = (href, texto, color = '#2a78d6') => `<a href=\"${esc(href)}\" style=\"display:inline-block;background:${color};color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;margin:4px 6px 4px 0\">${texto}</a>`;\nconst hora = (d) => new Date(d || Date.now()).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium' });\n\nconst base = String(c.url_n8n || '').replace(/\\/$/, '') + '/webhook/revision-normalizacion?t=' + encodeURIComponent(c.token);\nconst prop = (p) => [p.marca, p.segmento, p.gramaje_g ? p.gramaje_g + ' g' : null].map((x) => x ? esc(x) : '<span style=\"color:#d03b3b\">¿?</span>').join(' · ');\nconst filaPend = (x) => `<tr><td style=\"padding:8px;border-bottom:1px solid #e1e0d9\">\n  <div style=\"font-weight:600\">${esc(x.nombre)}</div>\n  <div style=\"font-size:12px;color:#52514e\">EAN ${esc(x.ean)} · Propuesta: ${prop(x.propuesta)}</div>\n  <div style=\"font-size:12px;color:#b07a00\">${esc(x.motivo)}</div></td>\n  <td style=\"padding:8px;border-bottom:1px solid #e1e0d9;white-space:nowrap\">\n  ${boton(base + '&ean=' + encodeURIComponent(x.ean) + '&accion=aprobar', 'Aprobar', '#006300')}${boton(base + '&ean=' + encodeURIComponent(x.ean), 'Corregir')}${boton(base + '&ean=' + encodeURIComponent(x.ean) + '&accion=descartar', 'Descartar', '#898781')}</td></tr>`;\nconst filaAuto = (x) => `<tr><td style=\"padding:6px 8px;border-bottom:1px solid #e1e0d9\">${esc(x.propuesta.nombre_corto || x.nombre)}<div style=\"font-size:12px;color:#52514e\">${prop(x.propuesta)}</div></td>\n  <td style=\"padding:6px 8px;border-bottom:1px solid #e1e0d9;font-size:12px;color:${x.confianza === 'alta' ? '#006300' : '#b07a00'}\">${esc(x.confianza)}</td>\n  <td style=\"padding:6px 8px;border-bottom:1px solid #e1e0d9;font-size:12px\"><a href=\"${esc(base + '&ean=' + encodeURIComponent(x.ean))}\">corregir / revertir</a></td></tr>`;\nconst cuerpo = `\n  ${pend.length ? `<h3 style=\"margin:24px 0 6px;font-size:15px;border-left:4px solid #d03b3b;padding-left:8px\">Necesitan tu aprobación (${pend.length})</h3>\n  <div style=\"font-size:12px;color:#52514e;margin-bottom:6px\">Confianza baja: el sistema no pudo determinar marca, segmento o gramaje. <b>No aparecen en el dashboard ni en las alertas</b> hasta que decidas.</div>\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:13px;border-collapse:collapse\">${pend.slice(0, 30).map(filaPend).join('')}</table>` : ''}\n  ${auto.length ? `<h3 style=\"margin:28px 0 6px;font-size:15px;border-left:4px solid #2a78d6;padding-left:8px\">Lo que el sistema decidió solo (${auto.length})</h3>\n  <div style=\"font-size:12px;color:#52514e;margin-bottom:6px\">Confianza alta o media: ya se aplicó. Revisalo cuando puedas; si algo está mal, corregilo y el sistema aprende la regla.</div>\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:13px;border-collapse:collapse\">${auto.slice(0, 40).map(filaAuto).join('')}</table>\n  ${auto.length > 40 ? '<p style=\"font-size:12px;color:#898781\">…y ' + (auto.length - 40) + ' más en la página de revisión.</p>' : ''}` : ''}\n  <p style=\"margin:22px 0 0\">${boton(base, 'Abrir la página de revisión')}</p>`;\nreturn [{ json: {\n  destinatario: c.destinatario, remitente: c.remitente,\n  asunto: pend.length ? `🟡 Revisión de productos: ${pend.length} pendiente${pend.length > 1 ? 's' : ''} de aprobación` : `Revisión de productos: ${auto.length} clasificados automáticamente`,\n  html: marco('Revisión de la normalización', esc(hora()), cuerpo),\n} }];"
+      }
+    },
+    {
+      "id": "234d0d7a-80f9-69af-1e7f-b69a400e56a3",
+      "name": "Enviar mail de revisión",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.remitente }}",
+        "toEmail": "={{ $json.destinatario }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "CRED_SMTP",
+          "name": "Gmail SMTP (envío de mails)"
+        }
+      }
+    },
+    {
+      "id": "2dd8f5f5-ad46-5f27-f052-1fc134ec6347",
+      "name": "Marcar como notificado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update revision_normalizacion set notificado = true where not notificado and estado in ('pendiente', 'aplicado_auto') returning 1",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      },
+      "alwaysOutputData": false
+    }
+  ],
+  "connections": {
+    "Todos los días 8:50": {
+      "main": [
+        [
+          {
+            "node": "Leer revisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer revisión": {
+      "main": [
+        [
+          {
+            "node": "Armar mail de revisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar mail de revisión": {
+      "main": [
+        [
+          {
+            "node": "Enviar mail de revisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar mail de revisión": {
+      "main": [
+        [
+          {
+            "node": "Marcar como notificado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
