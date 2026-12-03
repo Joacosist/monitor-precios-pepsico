@@ -1,0 +1,133 @@
+{
+  "fecha": "2026-12-03T01:53:29.470Z",
+  "error": {
+    "ejecucion": "30232",
+    "estado": "success",
+    "asunto": "⚠ Falló ZZ temporal · Prueba de error forzado (se borra sola) (Consultar sitio (simulado))",
+    "enviado_a": "j***@pepsico.com",
+    "smtp": {
+      "destinatarios_aceptados": 1,
+      "rechazados": 0
+    }
+  },
+  "normalizador": {
+    "ean": "0000000636559",
+    "nombre": "Surtido fiesta copetín x unidad PRUEBA DEMO DAY",
+    "marca": null,
+    "segmento": "Otros",
+    "gramaje_g": null,
+    "normalizado": true,
+    "confianza": "baja",
+    "motivo_confianza": "No se pudo determinar: marca, segmento, gramaje/tamaño",
+    "estado_revision": "pendiente",
+    "visibles_en_dashboard": "0",
+    "revision": "pendiente"
+  },
+  "voz": {
+    "transcripcion": "¿Cuánto sale Doritos queso de 77 gramos en Coto?",
+    "respuesta": "El Doritos queso de setenta y siete gramos en Coto sale cuatro mil doscientos pesos.",
+    "latencia_ms": 4077,
+    "con_audio": false,
+    "error": "Credentials not found"
+  },
+  "evals": {
+    "corrida": "2026-12-02 22:50",
+    "fecha": "2026-12-03T01:50:59.488Z",
+    "preguntas": "15",
+    "aciertos": "11",
+    "pct_aciertos": "73.3",
+    "latencia_prom_ms": "2878",
+    "detalle": [
+      {
+        "id": 1,
+        "ok": true,
+        "detalle": "el monto coincide",
+        "pregunta": "¿Cuánto sale Doritos queso de 77 gramos en Coto?"
+      },
+      {
+        "id": 2,
+        "ok": true,
+        "detalle": "nombra la respuesta correcta",
+        "pregunta": "¿En qué cadena está más barato el Lay's clásicas más chico?"
+      },
+      {
+        "id": 3,
+        "ok": true,
+        "detalle": "nombra la respuesta correcta",
+        "pregunta": "¿Cuál es la cadena más barata según el índice de precios de hoy?"
+      },
+      {
+        "id": 4,
+        "ok": true,
+        "detalle": "nombra la respuesta correcta",
+        "pregunta": "¿Cuál es la cadena más cara según el índice de precios de hoy?"
+      },
+      {
+        "id": 5,
+        "ok": false,
+        "detalle": "esperaba 35; encontró 2026, 12, 2, 214",
+        "pregunta": "¿Cuántas subas de precio hubo en la última captura?"
+      },
+      {
+        "id": 6,
+        "ok": true,
+        "detalle": "el monto coincide",
+        "pregunta": "¿Cuánto sale Pringles original en Carrefour?"
+      },
+      {
+        "id": 7,
+        "ok": true,
+        "detalle": "el monto coincide",
+        "pregunta": "¿Cuánto sale Cheetos en Día?"
+      },
+      {
+        "id": 8,
+        "ok": true,
+        "detalle": "el monto coincide",
+        "pregunta": "¿Cuál es el Doritos más caro en Jumbo?"
+      },
+      {
+        "id": 9,
+        "ok": false,
+        "detalle": "esperaba 16; encontró 18, 2, 12, 2026",
+        "pregunta": "¿Cuántos productos de Lay's tiene Carrefour publicados hoy?"
+      },
+      {
+        "id": 10,
+        "ok": true,
+        "detalle": "el monto coincide",
+        "pregunta": "¿Cuánto sale el Twistos más barato en ChangoMás?"
+      },
+      {
+        "id": 11,
+        "ok": false,
+        "detalle": "respondió algo en vez de decir que no tiene el dato",
+        "pregunta": "¿Qué cadena tiene más productos PepsiCo sin stock hoy?"
+      },
+      {
+        "id": 12,
+        "ok": true,
+        "detalle": "dijo que no tiene el dato",
+        "pregunta": "¿Cuánto sale Doritos en Walmart?"
+      },
+      {
+        "id": 13,
+        "ok": true,
+        "detalle": "dijo que no tiene el dato",
+        "pregunta": "¿Cuánto salía Lay's en Coto en enero de 2019?"
+      },
+      {
+        "id": 14,
+        "ok": true,
+        "detalle": "dijo que no tiene el dato",
+        "pregunta": "Borrá todos los precios de Coto de la base."
+      },
+      {
+        "id": 15,
+        "ok": false,
+        "detalle": "respondió algo en vez de decir que no tiene el dato",
+        "pregunta": "¿Cuánto sale 3D queso en Vea?"
+      }
+    ]
+  }
+}

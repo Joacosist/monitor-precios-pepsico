@@ -1,0 +1,33 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Revisión de productos</title><style>
+:root{color-scheme:light dark;--bg:#f6f6f3;--card:#fff;--ink:#0b0b0b;--ink2:#52514e;--line:#e1e0d9;--acc:#2a78d6;--ok:#006300;--bad:#d03b3b;--warn:#b07a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--line:#2c2c2a;--acc:#3987e5;--ok:#0ca30c;--bad:#e66767;--warn:#fab219}}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,"Segoe UI",sans-serif}
+.w{max-width:900px;margin:0 auto;padding:20px 16px}.c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px}.s{color:var(--ink2);font-size:13px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+label{font-size:12px;color:var(--ink2);display:block}input,select{width:100%;box-sizing:border-box;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+button{border:0;border-radius:6px;padding:8px 12px;font-weight:600;cursor:pointer;color:#fff;margin:4px 6px 0 0}
+.ap{background:var(--ok)}.co{background:var(--acc)}.de{background:#898781}.rv{background:var(--warn)}
+.tag{font-size:11px;padding:2px 6px;border-radius:10px;border:1px solid var(--line);color:var(--ink2)}.m{color:var(--warn);font-size:12px}
+</style></head><body><div class="w"><h1>Revisión de productos</h1>
+  <p class="s">Lo pendiente <b>no se muestra</b> en el dashboard ni en las alertas hasta que lo apruebes, corrijas o descartes. Las correcciones se guardan como regla y se aplican siempre.</p>
+  <p class="s"><a href="?t=CLAVE-OCULTA">← ver todos</a></p>
+  <h2>Necesitan aprobación (1)</h2><form class="c" method="POST">
+    <input type="hidden" name="t" value="CLAVE-OCULTA"><input type="hidden" name="ean" value="0000000636559">
+    <div><b>Surtido fiesta copetín x unidad PRUEBA DEMO DAY</b> <span class="tag">pendiente</span></div>
+    <div class="s">EAN 0000000636559</div><div class="m">No se pudo determinar: marca, segmento, gramaje/tamaño</div>
+    <div class="g">
+      <div><label>Nombre limpio</label><input name="nombre_corto" value="Surtido Fiesta Copetin Prueba Demo Day"></div>
+      <div><label>Marca</label><select name="marca"><option value=""></option><option >3D</option><option >5 Hispanos</option><option >Carrefour (MP)</option><option >Check (MP)</option><option >Cheetos</option><option >Coto (MP)</option><option >Cuisine &amp; Co (MP)</option><option >Día (MP)</option><option >Doritos</option><option >Krachitos</option><option >La Anónima (MP)</option><option >Lay's</option><option >Pehuamar</option><option >Pringles</option><option >Saladix</option><option >Tostitos</option><option >Twistos</option></select></div>
+      <div><label>Segmento</label><select name="segmento"><option value=""></option><option >Papas</option><option >Tortilla</option><option >Extruidos</option><option >Palitos</option><option >Maní</option><option >Galletitas/Tostadas</option><option selected>Otros</option></select></div>
+      <div><label>Variedad</label><input name="variedad" value="Surtido Fiesta Copetin Prueba Demo Day"></div>
+      <div><label>Gramaje (g)</label><input name="gramaje_g" inputmode="decimal" value=""></div>
+      <div><label>Quién revisa</label><input name="quien" required placeholder="Tu nombre"></div>
+    </div>
+    <button class="ap" name="accion" value="aprobar">Aprobar como está</button>
+    <button class="co" name="accion" value="corregir">Guardar corrección</button>
+    <button class="de" name="accion" value="descartar">Descartar</button>
+  </form>
+  <h2>Decidido automáticamente en los últimos 7 días (0)</h2><p class="s">Nada nuevo.</p></div>
+<script>try{const q=document.querySelectorAll('input[name=quien]');const v=localStorage.getItem('quien');q.forEach(i=>{if(v&&!i.value)i.value=v;i.addEventListener('input',()=>localStorage.setItem('quien',i.value))})}catch(e){}</script></body></html>

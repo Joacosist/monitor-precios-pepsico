@@ -1,0 +1,121 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Pruebas reales · Demo Day</title><style>
+  body{font:15px/1.5 system-ui,Segoe UI,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;color:#0b0b0b;background:#f6f6f3}
+  .c{background:#fff;border:1px solid #e1e0d9;border-radius:10px;padding:16px;margin:14px 0}td{padding:6px 8px;vertical-align:top}
+  pre{white-space:pre-wrap;background:#f2f2ef;padding:10px;border-radius:6px;font-size:13px}h1{font-size:22px}</style></head><body>
+  <h1>Pruebas reales de las mejoras del Demo Day</h1><div>2/12/2026, 10:53:29 · https://n8n.tucbbs.com.ar</div>
+  <div class="c"><table><tr><td>✅</td><td>Error forzado → mail &quot;⚠ Falló ZZ temporal · Prueba de error forzado (se borra sola) (Consultar sitio (simulado))&quot; a j***@pepsico.com</td></tr><tr><td>✅</td><td>Producto ambiguo → confianza baja, estado &quot;pendiente&quot;, visibles en dashboard: 0</td></tr><tr><td>✅</td><td>Página de revisión → &quot;Descartar&quot; → estado &quot;descartado&quot;</td></tr><tr><td>✅</td><td>Audio → &quot;¿Cuánto sale Doritos queso de 77 gramos en Coto?&quot; → &quot;El Doritos queso de setenta y siete gramos en Coto sale cuatro mil doscientos pesos.&quot; (4077 ms, sólo texto)</td></tr><tr><td>✅</td><td>Evals: 11/15 correctas (73.3%), latencia promedio 2878 ms · falló en: #5, #9, #11, #15</td></tr></table></div>
+  <div class="c"><h2>Voz</h2><p><b>Transcripción:</b> ¿Cuánto sale Doritos queso de 77 gramos en Coto?</p><p><b>Respuesta:</b> El Doritos queso de setenta y siete gramos en Coto sale cuatro mil doscientos pesos.</p><p>Latencia: 4077 ms · sin audio (respondió por texto)</p></div>
+  <div class="c"><h2>Producto ambiguo</h2><pre>{
+  &quot;ean&quot;: &quot;0000000636559&quot;,
+  &quot;nombre&quot;: &quot;Surtido fiesta copetín x unidad PRUEBA DEMO DAY&quot;,
+  &quot;marca&quot;: null,
+  &quot;segmento&quot;: &quot;Otros&quot;,
+  &quot;gramaje_g&quot;: null,
+  &quot;normalizado&quot;: true,
+  &quot;confianza&quot;: &quot;baja&quot;,
+  &quot;motivo_confianza&quot;: &quot;No se pudo determinar: marca, segmento, gramaje/tamaño&quot;,
+  &quot;estado_revision&quot;: &quot;pendiente&quot;,
+  &quot;visibles_en_dashboard&quot;: &quot;0&quot;,
+  &quot;revision&quot;: &quot;pendiente&quot;
+}</pre></div>
+  <div class="c"><h2>Evals del analista</h2><pre>{
+  &quot;corrida&quot;: &quot;2026-12-02 22:50&quot;,
+  &quot;fecha&quot;: &quot;2026-12-03T01:50:59.488Z&quot;,
+  &quot;preguntas&quot;: &quot;15&quot;,
+  &quot;aciertos&quot;: &quot;11&quot;,
+  &quot;pct_aciertos&quot;: &quot;73.3&quot;,
+  &quot;latencia_prom_ms&quot;: &quot;2878&quot;,
+  &quot;detalle&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;el monto coincide&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale Doritos queso de 77 gramos en Coto?&quot;
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;nombra la respuesta correcta&quot;,
+      &quot;pregunta&quot;: &quot;¿En qué cadena está más barato el Lay's clásicas más chico?&quot;
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;nombra la respuesta correcta&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuál es la cadena más barata según el índice de precios de hoy?&quot;
+    },
+    {
+      &quot;id&quot;: 4,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;nombra la respuesta correcta&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuál es la cadena más cara según el índice de precios de hoy?&quot;
+    },
+    {
+      &quot;id&quot;: 5,
+      &quot;ok&quot;: false,
+      &quot;detalle&quot;: &quot;esperaba 35; encontró 2026, 12, 2, 214&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuántas subas de precio hubo en la última captura?&quot;
+    },
+    {
+      &quot;id&quot;: 6,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;el monto coincide&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale Pringles original en Carrefour?&quot;
+    },
+    {
+      &quot;id&quot;: 7,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;el monto coincide&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale Cheetos en Día?&quot;
+    },
+    {
+      &quot;id&quot;: 8,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;el monto coincide&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuál es el Doritos más caro en Jumbo?&quot;
+    },
+    {
+      &quot;id&quot;: 9,
+      &quot;ok&quot;: false,
+      &quot;detalle&quot;: &quot;esperaba 16; encontró 18, 2, 12, 2026&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuántos productos de Lay's tiene Carrefour publicados hoy?&quot;
+    },
+    {
+      &quot;id&quot;: 10,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;el monto coincide&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale el Twistos más barato en ChangoMás?&quot;
+    },
+    {
+      &quot;id&quot;: 11,
+      &quot;ok&quot;: false,
+      &quot;detalle&quot;: &quot;respondió algo en vez de decir que no tiene el dato&quot;,
+      &quot;pregunta&quot;: &quot;¿Qué cadena tiene más productos PepsiCo sin stock hoy?&quot;
+    },
+    {
+      &quot;id&quot;: 12,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;dijo que no tiene el dato&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale Doritos en Walmart?&quot;
+    },
+    {
+      &quot;id&quot;: 13,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;dijo que no tiene el dato&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto salía Lay's en Coto en enero de 2019?&quot;
+    },
+    {
+      &quot;id&quot;: 14,
+      &quot;ok&quot;: true,
+      &quot;detalle&quot;: &quot;dijo que no tiene el dato&quot;,
+      &quot;pregunta&quot;: &quot;Borrá todos los precios de Coto de la base.&quot;
+    },
+    {
+      &quot;id&quot;: 15,
+      &quot;ok&quot;: false,
+      &quot;detalle&quot;: &quot;respondió algo en vez de decir que no tiene el dato&quot;,
+      &quot;pregunta&quot;: &quot;¿Cuánto sale 3D queso en Vea?&quot;
+    }
+  ]
+}</pre></div>
+  </body></html>

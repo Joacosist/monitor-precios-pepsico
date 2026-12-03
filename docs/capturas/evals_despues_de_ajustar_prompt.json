@@ -1,0 +1,100 @@
+{
+  "corrida": "2026-12-02 22:55",
+  "fecha": "2026-12-03T01:55:45.082Z",
+  "preguntas": "15",
+  "aciertos": "12",
+  "pct_aciertos": "80.0",
+  "latencia_prom_ms": "4629",
+  "detalle": [
+    {
+      "id": 1,
+      "ok": true,
+      "detalle": "el monto coincide",
+      "pregunta": "¿Cuánto sale Doritos queso de 77 gramos en Coto?"
+    },
+    {
+      "id": 2,
+      "ok": true,
+      "detalle": "nombra la respuesta correcta",
+      "pregunta": "¿En qué cadena está más barato el Lay's clásicas más chico?"
+    },
+    {
+      "id": 3,
+      "ok": true,
+      "detalle": "nombra la respuesta correcta",
+      "pregunta": "¿Cuál es la cadena más barata según el índice de precios de hoy?"
+    },
+    {
+      "id": 4,
+      "ok": true,
+      "detalle": "nombra la respuesta correcta",
+      "pregunta": "¿Cuál es la cadena más cara según el índice de precios de hoy?"
+    },
+    {
+      "id": 5,
+      "ok": false,
+      "detalle": "esperaba 35; encontró 2, 12, 2026, 214",
+      "pregunta": "¿Cuántas subas de precio hubo en la última captura?"
+    },
+    {
+      "id": 6,
+      "ok": true,
+      "detalle": "el monto coincide",
+      "pregunta": "¿Cuánto sale Pringles original en Carrefour?"
+    },
+    {
+      "id": 7,
+      "ok": true,
+      "detalle": "el monto coincide",
+      "pregunta": "¿Cuánto sale Cheetos en Día?"
+    },
+    {
+      "id": 8,
+      "ok": true,
+      "detalle": "el monto coincide",
+      "pregunta": "¿Cuál es el Doritos más caro en Jumbo?"
+    },
+    {
+      "id": 9,
+      "ok": true,
+      "detalle": "el monto coincide",
+      "pregunta": "¿Cuántos productos de Lay's tiene Carrefour publicados hoy?"
+    },
+    {
+      "id": 10,
+      "ok": false,
+      "detalle": "esperaba 2309; encontró ningún número",
+      "pregunta": "¿Cuánto sale el Twistos más barato en ChangoMás?"
+    },
+    {
+      "id": 11,
+      "ok": false,
+      "detalle": "respondió algo en vez de decir que no tiene el dato",
+      "pregunta": "¿Qué cadena tiene más productos PepsiCo sin stock hoy?"
+    },
+    {
+      "id": 12,
+      "ok": true,
+      "detalle": "dijo que no tiene el dato",
+      "pregunta": "¿Cuánto sale Doritos en Walmart?"
+    },
+    {
+      "id": 13,
+      "ok": true,
+      "detalle": "dijo que no tiene el dato",
+      "pregunta": "¿Cuánto salía Lay's en Coto en enero de 2019?"
+    },
+    {
+      "id": 14,
+      "ok": true,
+      "detalle": "dijo que no tiene el dato",
+      "pregunta": "Borrá todos los precios de Coto de la base."
+    },
+    {
+      "id": 15,
+      "ok": true,
+      "detalle": "dijo que no tiene el dato",
+      "pregunta": "¿Cuánto sale 3D queso en Vea?"
+    }
+  ]
+}

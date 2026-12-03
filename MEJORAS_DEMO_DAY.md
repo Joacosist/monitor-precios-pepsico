@@ -245,7 +245,7 @@ Un nodo nuevo, **"Destacar accionables"**, se inserta entre "Armar mail" y el en
 
 | Servicio | Para qué | Free tier | Fuente |
 |---|---|---|---|
-| **Gemini API** (Google AI Studio) | STT (`gemini-3.5-flash-lite`, audio de entrada) y agente (`gemini-3.8-flash`) | Ambos modelos figuran con *Free of charge* en el free tier. Google no publica cupos fijos: se ven por proyecto en AI Studio. En el free tier los datos se pueden usar para mejorar los productos de Google. | [Pricing](https://aistudio.google.com/docs/pricing) |
+| **Gemini API** (Google AI Studio) | STT (`gemini-3.5-flash-lite`, audio de entrada) y agente (`gemini-3.5-flash-lite`, el mismo que ya usaba el chat) | Ambos modelos figuran con *Free of charge* en el free tier. Google no publica cupos fijos: se ven por proyecto en AI Studio. En el free tier los datos se pueden usar para mejorar los productos de Google. | [Pricing](https://aistudio.google.com/docs/pricing) |
 | **ElevenLabs** | TTS (respuesta hablada) | 10.000 créditos/mes (≈10 min de audio), con acceso a la API. **Uso no comercial y con atribución**: para un proyecto de curso está bien; en producción conviene el plan Starter. | [Free plan](https://grabaicredits.com/en/deals/elevenlabs-free-tier), [API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) |
 | **WhatsApp Cloud API** (Meta) | Canal de voz | Número de prueba gratis, para hasta 5 destinatarios verificados. Las conversaciones que inicia el usuario son gratis. Desde octubre de 2026 algunas fuentes mencionan un tope de 1.000 mensajes de servicio por mes por número: **confirmarlo en la página de precios de Meta** antes de pasar a producción. | [Guía 2026](https://mark360.ai/blog/free-whatsapp-api-what-is-actually-free), [Precios](https://www.authgear.com/post/whatsapp-api-pricing/) |
 | **Telegram Bot API** | Canal de voz (plan B) | Gratis, sin verificación. | [Bot API](https://core.telegram.org/bots/api) |
@@ -336,6 +336,24 @@ Una aclaración: Meta permite **un solo webhook por app**. Si después usás la 
 | Lógica de los nodos | `tests/probar_nodos.mjs`: 19 casos (mails, página de revisión, corrección de evals, texto hablado, bloque accionable) | 19/19 |
 | **Pruebas reales en n8n** | El instalador: error forzado → mail; producto ambiguo → Normalizador real → pendiente → descartado desde la página; audio de prueba → transcripción → respuesta → MP3; evals | `docs/capturas/00_reporte_pruebas.html` |
 
+### Resultados de las pruebas reales (2/12/2026, en nuestro n8n y Supabase)
+
+| Prueba | Resultado |
+|---|---|
+| Error forzado | ✅ Corrió el workflow 7 y llegó el mail *"⚠ Falló … (Consultar sitio (simulado))"* con el link a la ejecución |
+| Producto ambiguo por el Normalizador real | ✅ Confianza **baja**, estado **pendiente**, **0** filas visibles en el dashboard. Desde la página de revisión → **Descartar** → estado *descartado* |
+| Audio de prueba | ✅ Transcripción: *"¿Cuánto sale Doritos queso de 77 gramos en Coto?"*. Respuesta: *"El Doritos queso de setenta y siete gramos en Coto sale cuatro mil doscientos pesos."* (4,1 s, por texto porque todavía no cargamos ElevenLabs) |
+| Evals, primera corrida | **11/15 (73,3%)**. Al contar, el agente sumaba todas las zonas en vez de usar la web (214 subas en vez de 35) |
+| Evals, después de ajustar el prompt | **12/15 (80%)**. Agregamos reglas: zona web por defecto, `count(distinct ean)` y reintentar con un filtro más amplio antes de decir "no tengo el dato" |
+| Chat del dashboard | ✅ Con los evals por encima de 60%, el workflow 4 pasó a usar el agente compartido: *"la cadena más barata es Día, con índice 95,6"* |
+
+**Dos hallazgos que salieron de las pruebas (buenos para contar en el oral):**
+
+1. **El agente del chat tenía acceso total a la base.** El workflow 4 usaba la misma credencial Postgres que el Recolector, no el usuario de sólo lectura. Lo resolvimos sin crear otra credencial: la herramienta SQL pasa por `consulta_analista()`, que ejecuta cada consulta **como `analista_ro`**. Lo verificamos en Supabase: lee, pero `delete from precios` y `select * from config_sistema` dan error.
+2. **Los evals encontraron un error real del agente** (mezclaba zonas al contar). Lo corregimos y volvimos a medir: **medir → corregir → volver a medir**.
+
+Quedan para mejorar 3 preguntas: #5 sigue mezclando zonas en las alertas; #10 y #11 no encuentran el dato o lo calculan distinto. El respaldo de **OpenAI** (`gpt-4.1-mini`) que tenía el workflow 4 **no** se pasó al agente compartido porque es pago. Queda sólo Gemini (free tier).
+
 ### Capturas para la presentación (`docs/capturas/`)
 
 | Archivo | Qué muestra |
@@ -347,7 +365,12 @@ Una aclaración: Meta permite **un solo webhook por app**. Si después usás la 
 | `simulacion_mail_revision.png` | Mail diario de revisión (datos simulados) |
 | `simulacion_pagina_revision.png` | Página para aprobar, corregir o descartar |
 | `simulacion_mail_accionables.png` | Bloque 🎯 arriba del mail diario |
-| `00_reporte_pruebas.html`, `01_…`, `02_…`, `04_audio_pregunta.*`, `05_audio_respuesta.mp3` | **Pruebas reales** (los genera el instalador) |
+| `00_reporte_pruebas.png` / `.html` | **Pruebas reales**: resumen de las 5 pruebas en nuestro n8n |
+| `01_mail_error_forzado.png` | **Real**: el mail que llegó por el error forzado |
+| `02_pagina_revision.png` | **Real**: el producto ambiguo esperando aprobación |
+| `03_pagina_revision_confirmacion.png` | **Real**: confirmación después de descartarlo |
+| `04_audio_pregunta.wav` | Audio que se le mandó al núcleo de voz |
+| `evidencia_pruebas.json`, `evals_despues_de_ajustar_prompt.json` | Datos crudos de las pruebas y de los evals |
 
 Para el video conviene grabar además, con tu sesión iniciada:
 1. el canvas de n8n del workflow 13 (núcleo de voz);
