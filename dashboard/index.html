@@ -138,6 +138,17 @@ table.t { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 
 .var { font-size: 11px; margin-left: 4px; }
 .dif { font-size: 11px; display: block; color: var(--ink-2); }
 .na { color: var(--muted); }
+/* ---------- estado del sistema y revisión ---------- */
+.badge { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; background: var(--muted); }
+.sem { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.sem::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--c, var(--muted)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--muted)) 22%, transparent); }
+.sem.verde { --c: var(--good); } .sem.amarillo { --c: var(--warn); } .sem.rojo { --c: var(--bad); } .sem.gris { --c: var(--muted); }
+.prob { border-left: 4px solid var(--c, var(--warn)); background: var(--surface-2); border-radius: 0 8px 8px 0; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+.prob.critica, .prob.alta { --c: var(--bad); }
+.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.loop > div { border: 1px solid var(--ring); border-radius: 12px; padding: 12px 14px; background: var(--surface-2); font-size: 13px; }
+.loop b.t1 { display: block; margin-bottom: 4px; font-size: 14px; }
 .cell-div { border-radius: 6px; padding: 3px 8px; display: inline-block; min-width: 62px; text-align: right; font-weight: 600; }
 .twist { display: inline-block; width: 14px; color: var(--muted); }
 .legend-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink-2); margin: 10px 0 0; }
@@ -206,6 +217,8 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <button data-v="sugerido">Sugerido vs. cadena</button>
     <button data-v="competencia">Competencia</button>
     <button data-v="zonas">Comparar zonas</button>
+    <button data-v="revision">Pendientes de revisión<span class="badge" id="badgeRev" hidden></span></button>
+    <button data-v="estado">Estado del sistema<span class="dot" id="dotEstado" title="Sin datos"></span></button>
   </div>
 
   <div class="filters" id="filters">
@@ -305,6 +318,42 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
       </div>
       <div class="tbl-wrap"><table class="t" id="zonasTabla"></table></div>
     </div>
+  </section>
+
+  <!-- ============ REVISIÓN ============ -->
+  <section class="view" id="v-revision">
+    <div class="kpis" id="revKpis"></div>
+    <div class="card">
+      <h2>Cómo se supervisa la normalización</h2>
+      <div class="loop">
+        <div><b class="t1">Human on the loop · confianza alta y media</b>El sistema clasifica solo y lo aplica en el momento. Una persona lo revisa después en el mail diario de las 8:50 y puede corregir o revertir. No frena el flujo.</div>
+        <div><b class="t1">Human in the loop · confianza baja</b>Si no se pudo determinar marca, segmento o gramaje, el producto <b>no entra</b> al dashboard ni a las alertas hasta que alguien lo apruebe, lo corrija o lo descarte.</div>
+        <div><b class="t1">Aprende de las correcciones</b>Cada corrección se guarda como regla (tabla <code>reglas_normalizacion</code>) y se aplica siempre, así el mismo error no se repite.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Productos esperando aprobación</h2><div class="hint">Se aprueban, corrigen o descartan desde el link del mail de revisión (la página tiene clave y no es pública).</div></div><div class="na" id="revCont"></div></div>
+      <div class="tbl-wrap"><table class="t" id="revTabla"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ ESTADO DEL SISTEMA ============ -->
+  <section class="view" id="v-estado">
+    <div class="kpis" id="estKpis"></div>
+    <div id="estProblemas"></div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Cadenas · datos de hoy</h2>
+        <div class="hint">Verde = normal. Amarillo = muchos precios vacíos o saltos de ±60% en un día. Rojo = sin datos o menos del 50% de su promedio de 7 días. Gris = sin historial reciente.</div>
+        <div class="tbl-wrap"><table class="t" id="estCadenas"></table></div>
+      </div>
+      <div class="card">
+        <h2>Workflows · últimos 7 días</h2>
+        <div class="hint">Última ejecución de cada workflow de n8n (se registra cada 15 minutos). Si uno falla, llega un mail con el detalle.</div>
+        <div class="tbl-wrap"><table class="t" id="estWorkflows"></table></div>
+      </div>
+    </div>
+    <div class="hint" id="estPie" style="margin-top:12px"></div>
   </section>
 </div>
 
@@ -455,6 +504,11 @@ const REAL = {
     const q = `select=fecha,retailer_id,zona_id,precio,en_promo,disponible&ean=eq.${encodeURIComponent(ean)}&fecha=gte.${masDias(hasta, -90)}&fecha=lte.${hasta}&order=fecha` + (S.legacy ? '' : `&zona_id=in.(${zona},web)`);
     return numerico(await api('v_precios', q), ['precio']);
   },
+  async estado() {          // sql/04: estado_sistema() (null si todavía no se corrió la migración)
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/estado_sistema`, { method: 'POST', body: '{}',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, ...(SUPABASE_ANON_KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${SUPABASE_ANON_KEY}` }) } });
+    return r.ok ? r.json() : null;
+  },
   async catalogo() {
     if (S.legacy) return [];
     return api('v_productos', 'select=ean,producto,marca,gramaje_g&tipo_marca=eq.pepsico');
@@ -553,6 +607,25 @@ const DEMO_DB = (() => {
     },
     async porZona(fecha) { return hist.filter(f => f.fecha === fecha && f.precio > 0); },
     async historial(ean, zona, hasta) { return hist.filter(f => f.ean === ean && f.fecha <= hasta && (f.zona_id === zona || f.zona_id === 'web')); },
+    async estado() {
+      const hoy = hist.at(-1).fecha, ahora = Date.now(), h = (m) => new Date(ahora - m * 60000).toISOString();
+      const cadenas = RET.map((r) => { const n = hist.filter(f => f.fecha === hoy && f.retailer_id === r.id && f.zona_id === 'web').length;
+        const st = r.id === 'laanonima' ? ['rojo', 0] : r.id === 'dia' ? ['amarillo', n] : ['verde', n];
+        return { retailer_id: r.id, retailer: r.nombre, precios_hoy: st[1], promedio_7d: n || 40, pct_vs_promedio: st[1] ? 100 : 0, pct_nulos: r.id === 'dia' ? 12.5 : 0, saltos: 0, pct_saltos: 0, estado: st[0] }; });
+      const wf = (workflow, min, estado, err7, error, nodo) => ({ workflow, ultima: h(min), estado, error: error || null, nodo_error: nodo || null, ok_7d: 7 - err7, error_7d: err7, semaforo: estado === 'error' ? 'rojo' : err7 ? 'amarillo' : 'verde' });
+      return { generado: new Date().toISOString(), fecha: hoy, ultima_captura: hoy, recolector_corrio: true, cadenas,
+        problemas: [{ clave: 'laanonima_403', severidad: 'alta', cadena: 'La Anónima', mensaje: 'La Anónima respondió 403 (acceso bloqueado) en 18 consultas.' },
+                    { clave: 'cadena_nulos:dia', severidad: 'media', cadena: 'Día', mensaje: 'Día: el 12,5% de los precios vino vacío o en cero.' }],
+        workflows: [wf('Precios Snacks · 1 · Recolector de precios (todos los días 7:47)', 95, 'success', 0), wf('Precios Snacks · 2 · Normalizador de productos (todos los días 8:31)', 51, 'success', 0),
+          wf('Precios Snacks · 3 · Alertas y mail diario (todos los días 9:00)', 22, 'success', 0), wf('Precios Snacks · 4 · Analista de precios (chat del dashboard)', 8, 'success', 1, 'Gemini: 429 quota exceeded', 'Analista'),
+          wf('Precios Snacks · 8 · Chequeo de salud (todos los días 8:45)', 37, 'success', 0), wf('Precios Snacks · 13 · Núcleo de voz (STT → agente → TTS)', 64, 'error', 1, 'ElevenLabs: 401 invalid api key', 'Hablar (ElevenLabs)')],
+        pendientes_revision: 3,
+        pendientes: [{ ean: '7790310981234', nombre: 'Surtido fiesta copetín x unidad', marca: null, segmento: 'Otros', gramaje_g: null, motivo: 'No se pudo determinar: marca, segmento, gramaje/tamaño' },
+                     { ean: '7791234000077', nombre: 'Snack mix horneado sabor pizza', marca: null, segmento: 'Extruidos', gramaje_g: 90, motivo: 'No se pudo determinar: marca' },
+                     { ean: 'SKU-laanonima-55120', nombre: 'Palitos salados La Anónima bolsa', marca: 'La Anónima (MP)', segmento: 'Palitos', gramaje_g: null, motivo: 'No se pudo determinar: gramaje/tamaño' }],
+        revision_7d: { automaticas: 41, aprobadas: 6, corregidas: 4, descartadas: 1 }, consultas_voz_7d: 23,
+        evals: { corrida: 'demo', preguntas: 15, aciertos: 13, pct_aciertos: 86.7, latencia_prom_ms: 6400 } };
+    },
     async catalogo() { const v = {}; for (const f of hist) if (f.tipo_marca === 'pepsico') v[f.ean] = { ean: f.ean, producto: f.producto, marca: f.marca, gramaje_g: f.gramaje_g }; return Object.values(v); },
   };
 })();
@@ -1149,6 +1222,66 @@ function pintar() {
   else if (S.vista === 'sugerido') pintarSugerido();
   else if (S.vista === 'competencia') pintarCompetencia();
   else if (S.vista === 'zonas') pintarZonas();
+  else if (S.vista === 'revision' || S.vista === 'estado') { $('#filters').style.display = 'none'; $('#chips').style.display = 'none'; cargarEstado(); }
+}
+
+// =====================================================================
+//  Estado del sistema y revisión (sql/04_mejoras_demo_day.sql)
+// =====================================================================
+const hace = (iso) => { if (!iso) return '—'; const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
+const NOMBRE_SEM = { verde: 'OK', amarillo: 'Atención', rojo: 'Falla', gris: 'Sin datos' };
+const PESO_SEM = { verde: 1, amarillo: 2, rojo: 3 };
+let estadoCache = null, estadoT = 0;
+async function cargarEstado(forzar = false) {
+  if (forzar || !estadoCache || Date.now() - estadoT > 60000) {
+    try { estadoCache = await DB.estado(); estadoT = Date.now(); } catch (e) { estadoCache = null; }
+  }
+  const e = estadoCache;
+  const n = e?.pendientes_revision || 0;
+  $('#badgeRev').hidden = !n; $('#badgeRev').textContent = n;
+  const peor = !e ? null : [...(e.cadenas || []).map(c => c.estado), ...(e.workflows || []).map(w => w.semaforo)]
+    .reduce((a, x) => (PESO_SEM[x] || 0) > (PESO_SEM[a] || 0) ? x : a, 'verde');
+  $('#dotEstado').style.background = peor ? `var(--${{ rojo: 'bad', amarillo: 'warn', verde: 'good' }[peor]})` : '';
+  $('#dotEstado').title = peor ? NOMBRE_SEM[peor] : 'Sin datos';
+  if (S.vista === 'estado') pintarEstado(e);
+  if (S.vista === 'revision') pintarRevision(e);
+}
+const kpiCaja = (l, v, d = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+const sinMigracion = '<div class="card"><h2>Todavía no hay datos de monitoreo</h2><div class="hint">Falta correr <code>sql/04_mejoras_demo_day.sql</code> en Supabase (lo hace el instalador: <code>instalar/INSTALAR.bat</code>).</div></div>';
+function pintarEstado(e) {
+  if (!e) { $('#estKpis').innerHTML = ''; $('#estProblemas').innerHTML = sinMigracion; $('#estCadenas').innerHTML = $('#estWorkflows').innerHTML = ''; return; }
+  const cad = e.cadenas || [], wfs = e.workflows || [];
+  $('#estKpis').innerHTML =
+    kpiCaja('Última captura', e.ultima_captura ? fCorta(e.ultima_captura) : '—', e.recolector_corrio ? 'El Recolector corrió hoy' : '<span class="up">El Recolector no corrió hoy</span>') +
+    kpiCaja('Cadenas OK', `${cad.filter(c => c.estado === 'verde').length}/${cad.filter(c => c.estado !== 'gris').length}`, esc(cad.filter(c => c.estado === 'rojo').map(c => c.retailer).join(', ')) || 'ninguna en rojo') +
+    kpiCaja('Workflows con error (7 d)', wfs.filter(w => w.error_7d > 0).length, `de ${wfs.length} con actividad`) +
+    kpiCaja('Evals del analista', e.evals ? `${Number(e.evals.pct_aciertos).toLocaleString('es-AR')}%` : '—', e.evals ? `${e.evals.aciertos}/${e.evals.preguntas} preguntas correctas` : 'todavía no se corrieron') +
+    kpiCaja('Consultas por voz (7 d)', e.consultas_voz_7d ?? 0, 'WhatsApp + Telegram');
+  $('#estProblemas').innerHTML = (e.problemas || []).length
+    ? `<div class="card"><h2>Problemas detectados hoy</h2>${e.problemas.map(p => `<div class="prob ${esc(p.severidad)}">${esc(p.mensaje)}</div>`).join('')}</div>` : '';
+  $('#estCadenas').innerHTML = `<thead><tr><th class="l">Cadena</th><th>Precios hoy</th><th>Prom. 7 días</th><th>Vacíos</th><th>Saltos ±60%</th></tr></thead><tbody>${
+    cad.map(c => `<tr><td class="l"><span class="sem ${esc(c.estado)}" title="${NOMBRE_SEM[c.estado]}">${esc(c.retailer)}</span></td><td>${c.precios_hoy}</td><td class="na">${c.promedio_7d}</td>
+      <td>${c.pct_nulos == null ? '—' : pct(c.pct_nulos).replace('+', '')}</td><td>${c.saltos || 0}</td></tr>`).join('')}</tbody>`;
+  $('#estWorkflows').innerHTML = wfs.length ? `<thead><tr><th class="l">Workflow</th><th class="l">Última</th><th>OK</th><th>Error</th></tr></thead><tbody>${
+    wfs.map(w => `<tr><td class="l"><span class="sem ${esc(w.semaforo)}">${esc(w.workflow.replace(/^Precios Snacks · /, '').replace(/\s*\(.*\)$/, ''))}</span>${w.error ? `<div class="na" style="font-size:12px;white-space:normal;margin-left:18px">${esc((w.nodo_error ? w.nodo_error + ': ' : '') + w.error)}</div>` : ''}</td>
+      <td class="l na">${hace(w.ultima)}</td><td>${w.ok_7d}</td><td class="${w.error_7d ? 'up' : ''}">${w.error_7d}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="na">Todavía no hay ejecuciones registradas (las registra el workflow 9 cada 15 minutos).</td></tr></tbody>';
+  $('#estPie').textContent = `Actualizado ${hace(e.generado || new Date().toISOString())}${DEMO ? ' · datos de demostración' : ''}.`;
+}
+function pintarRevision(e) {
+  if (!e) { $('#revKpis').innerHTML = sinMigracion; $('#revTabla').innerHTML = ''; $('#revCont').textContent = ''; return; }
+  const r = e.revision_7d || {};
+  $('#revKpis').innerHTML = kpiCaja('Pendientes', e.pendientes_revision || 0, 'no se muestran en el dashboard') +
+    kpiCaja('Aplicadas solas (7 d)', r.automaticas ?? 0, 'confianza alta o media') + kpiCaja('Aprobadas', r.aprobadas ?? 0, 'últimos 7 días') +
+    kpiCaja('Corregidas', r.corregidas ?? 0, 'quedaron como regla') + kpiCaja('Descartadas', r.descartadas ?? 0, 'no son snacks o duplicados');
+  const p = e.pendientes || [];
+  $('#revCont').textContent = p.length ? `${p.length} producto${p.length > 1 ? 's' : ''}` : '';
+  $('#revTabla').innerHTML = p.length ? `<thead><tr><th class="l">Producto (como lo publica la cadena)</th><th class="l">EAN</th><th class="l">Propuesta</th><th class="l">Por qué quedó pendiente</th></tr></thead><tbody>${
+    p.map(x => `<tr><td class="l">${esc(x.nombre)}</td><td class="l na">${esc(x.ean)}</td>
+      <td class="l">${[x.marca, x.segmento, x.gramaje_g ? x.gramaje_g + ' g' : null].map(v => v ? esc(v) : '<span class="up">¿?</span>').join(' · ')}</td>
+      <td class="l" style="white-space:normal">${esc(x.motivo)}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="na">No hay productos esperando aprobación. 🎉</td></tr></tbody>';
 }
 (async () => {
   try {
@@ -1167,6 +1300,10 @@ function pintar() {
     $('#banner').hidden = false; $('#banner').innerHTML = `<b>No se pudieron cargar los datos.</b> ${esc(e.message)}`;
   }
   $('#loading').remove();
+  cargarEstado();
+  // link directo a una pestaña: …/dashboard/#estado, #revision, #matriz…
+  const pedida = location.hash.slice(1);
+  if (pedida) $(`#nav button[data-v="${CSS.escape(pedida)}"]`)?.click();
 })();
 </script>
 </body>
