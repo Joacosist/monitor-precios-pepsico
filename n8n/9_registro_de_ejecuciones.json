@@ -1,0 +1,212 @@
+{
+  "name": "Precios Snacks · 9 · Registro de ejecuciones (cada 15 min)",
+  "nodes": [
+    {
+      "id": "84e396e5-539a-ce0b-514f-ae56badd3a0e",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 9 · Registro de ejecuciones\nCada 15 minutos lee las últimas ejecuciones de n8n por la API y las guarda en `log_ejecuciones` (workflow, inicio, fin, estado). Con eso el dashboard arma el semáforo por workflow sin tocar los workflows que ya funcionan.\n\n**Credencial:** \"n8n API (monitoreo)\" (tipo n8n API) con una API key **sin vencimiento**.",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "fb802949-0d27-1d4f-a62f-d322183992b2",
+      "name": "Cada 15 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d5441675-d66d-0c8e-5c72-fcc74ab709f3",
+      "name": "Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select cfg('url_n8n') as url_n8n",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "a493a63f-75ff-7933-d05c-f2a3368e7dc9",
+      "name": "Leer workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.url_n8n.replace(/\\/$/, '') + '/api/v1/workflows?limit=250' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "CRED_N8N",
+          "name": "n8n API (monitoreo)"
+        }
+      }
+    },
+    {
+      "id": "120c567c-1f97-d0f6-975d-9d6a62323301",
+      "name": "Leer ejecuciones",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $('Config').first().json.url_n8n.replace(/\\/$/, '') + '/api/v1/executions?limit=200' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "n8nApi": {
+          "id": "CRED_N8N",
+          "name": "n8n API (monitoreo)"
+        }
+      }
+    },
+    {
+      "id": "472285a2-b024-23cc-e263-6ca62925928a",
+      "name": "Armar filas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const nombres = Object.fromEntries(($('Leer workflows').first().json.data || []).map((w) => [String(w.id), w.name]));\nconst filas = ($input.first().json.data || [])\n  .map((e) => ({\n    execution_id: String(e.id), workflow_id: String(e.workflowId),\n    workflow: nombres[String(e.workflowId)] || String(e.workflowId),\n    inicio: e.startedAt, fin: e.stoppedAt || null,\n    estado: e.status || (e.finished ? 'success' : 'error'), modo: e.mode,\n  }))\n  .filter((f) => !/· 9 · Registro de ejecuciones/.test(f.workflow));   // no se registra a sí mismo\nreturn [{ json: { filas: JSON.stringify(filas), cantidad: filas.length } }];"
+      }
+    },
+    {
+      "id": "40690923-e18a-b65d-2114-0933eab01053",
+      "name": "Guardar en log_ejecuciones",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select registrar_ejecuciones($1::jsonb) as guardadas",
+        "options": {
+          "queryReplacement": "={{ [ $json.filas ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada 15 minutos": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Leer workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer workflows": {
+      "main": [
+        [
+          {
+            "node": "Leer ejecuciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer ejecuciones": {
+      "main": [
+        [
+          {
+            "node": "Armar filas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar filas": {
+      "main": [
+        [
+          {
+            "node": "Guardar en log_ejecuciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

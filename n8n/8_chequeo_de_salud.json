@@ -1,0 +1,145 @@
+{
+  "name": "Precios Snacks · 8 · Chequeo de salud (todos los días 8:45)",
+  "nodes": [
+    {
+      "id": "a35de43e-cf71-298d-1277-52cd035e9e20",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ],
+      "parameters": {
+        "content": "## 8 · Chequeo de salud (heartbeat)\nA las **8:45**, antes del mail de las 9:00, verifica que hoy corrió el Recolector y que los datos están bien (función `chequeo_salud()`):\n- cadena con **0 precios** o menos del **50%** de su promedio de 7 días;\n- más del **10%** de precios vacíos o en cero;\n- saltos de **±60%** en un día en más del 5% de los precios;\n- **La Anónima** respondiendo **403**.\n\nLos umbrales se cambian en la tabla `config_sistema`. Sólo avisa lo **nuevo del día** (no repite).",
+        "width": 560,
+        "height": 320
+      }
+    },
+    {
+      "id": "d6a654ff-85a1-4dd6-745c-3190563ecdbd",
+      "name": "Todos los días 8:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "01d34a55-7f34-a0a5-8bd6-a676d0c25fbd",
+      "name": "Chequear datos de hoy",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with s as (select chequeo_salud(null) as j),\np as (select x as problema, registrar_falla('salud|' || (x ->> 'clave'), x ->> 'mensaje') as nuevo\n        from s, jsonb_array_elements(s.j -> 'problemas') x)\nselect (select j from s) as salud,\n       coalesce((select jsonb_agg(problema) from p where nuevo), '[]'::jsonb) as nuevos,\n       (select count(*) from p) as total_problemas,\n       cfg('mail_alertas') as destinatario, coalesce(cfg('mail_remitente'), cfg('mail_alertas')) as remitente,\n       cfg('link_dashboard') as link_dashboard, cfg('url_n8n') as url_n8n",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "CRED_SUPABASE",
+          "name": "Supabase Postgres"
+        }
+      }
+    },
+    {
+      "id": "dd81c200-2b83-989e-32a8-dca9b2e39314",
+      "name": "¿Hay problemas nuevos?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst salud = typeof r.salud === 'string' ? JSON.parse(r.salud) : r.salud;\nlet nuevos = typeof r.nuevos === 'string' ? JSON.parse(r.nuevos) : r.nuevos;\nif (!nuevos.length) return [];      // todo bien (o ya se avisó hoy): no manda nada\n\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst marco = (titulo, subtitulo, cuerpo) => `<!doctype html><html><body style=\"margin:0;background:#f4f4f2\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f2;padding:24px 0\"><tr><td align=\"center\">\n<table width=\"680\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#ffffff;border-radius:10px;padding:28px;font-family:Segoe UI,Arial,sans-serif;color:#0b0b0b\">\n<tr><td>\n  <div style=\"font-size:12px;color:#52514e;text-transform:uppercase;letter-spacing:.06em\">Monitor de precios · Snacks PepsiCo</div>\n  <h1 style=\"margin:4px 0 2px;font-size:22px\">${titulo}</h1>\n  <div style=\"font-size:13px;color:#52514e\">${subtitulo}</div>\n  ${cuerpo}\n  <p style=\"margin:28px 0 0;font-size:11px;color:#898781\">Aviso automático de n8n. Si la misma falla se repite, no vas a recibir otro mail hasta mañana.</p>\n</td></tr></table></td></tr></table></body></html>`;\nconst boton = (href, texto, color = '#2a78d6') => `<a href=\"${esc(href)}\" style=\"display:inline-block;background:${color};color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;margin:4px 6px 4px 0\">${texto}</a>`;\nconst hora = (d) => new Date(d || Date.now()).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium' });\n\nconst color = { critica: '#d03b3b', alta: '#d03b3b', media: '#b07a00' };\nconst orden = { critica: 0, alta: 1, media: 2 };\nnuevos = nuevos.sort((a, b) => orden[a.severidad] - orden[b.severidad]);\nconst items = nuevos.map((p) => `\n  <div style=\"margin:12px 0;padding:12px;border-left:4px solid ${color[p.severidad] || '#898781'};background:#f9f9f7\">\n    <div style=\"font-size:14px\"><b>${esc(p.mensaje)}</b></div>\n    <div style=\"font-size:13px;color:#52514e;margin-top:6px\">Qué revisar: ${esc(p.sugerencia)}</div>\n  </div>`).join('');\nconst sem = { verde: '🟢', amarillo: '🟡', rojo: '🔴', gris: '⚪' };\nconst cadenas = (salud.cadenas || []).map((c) => `<tr>\n  <td style=\"padding:4px 8px\">${sem[c.estado] || ''} ${esc(c.retailer)}</td>\n  <td align=\"right\" style=\"padding:4px 8px\">${c.precios_hoy}</td>\n  <td align=\"right\" style=\"padding:4px 8px;color:#898781\">${c.promedio_7d}</td>\n  <td align=\"right\" style=\"padding:4px 8px;color:#898781\">${c.pct_nulos ?? '—'}%</td></tr>`).join('');\nconst base = String(r.url_n8n || '').replace(/\\/$/, '');\nconst cuerpo = `\n  <p style=\"margin:18px 0 4px;font-size:14px\">Antes del mail de las 9:00 encontré <b>${nuevos.length} problema${nuevos.length > 1 ? 's' : ''}</b> en los datos de hoy. El mail diario puede salir incompleto.</p>\n  ${items}\n  <h3 style=\"margin:22px 0 6px;font-size:15px\">Precios por cadena hoy</h3>\n  <table cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:13px\"><tr style=\"color:#52514e\"><th align=\"left\" style=\"padding:4px 8px\">Cadena</th><th align=\"right\" style=\"padding:4px 8px\">Hoy</th><th align=\"right\" style=\"padding:4px 8px\">Prom. 7 días</th><th align=\"right\" style=\"padding:4px 8px\">Vacíos</th></tr>${cadenas}</table>\n  <p style=\"margin:20px 0 0\">${base ? boton(base + '/home/workflows', 'Abrir n8n', '#d03b3b') : ''}${r.link_dashboard ? boton(r.link_dashboard.replace(/#.*$/, '') + '#estado', 'Estado del sistema en el dashboard') : ''}</p>`;\nconst peor = nuevos[0].severidad;\nreturn [{ json: {\n  destinatario: r.destinatario, remitente: r.remitente,\n  asunto: `${peor === 'critica' ? '🔴' : '🟡'} Chequeo 8:45: ${nuevos.length} problema${nuevos.length > 1 ? 's' : ''} en los datos de hoy`,\n  html: marco('Chequeo de salud de las 8:45', esc(hora()), cuerpo),\n} }];"
+      }
+    },
+    {
+      "id": "dedde0b8-ea8a-8cb0-23a3-0aafb83b0c29",
+      "name": "Enviar aviso",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.remitente }}",
+        "toEmail": "={{ $json.destinatario }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "CRED_SMTP",
+          "name": "Gmail SMTP (envío de mails)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Todos los días 8:45": {
+      "main": [
+        [
+          {
+            "node": "Chequear datos de hoy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chequear datos de hoy": {
+      "main": [
+        [
+          {
+            "node": "¿Hay problemas nuevos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay problemas nuevos?": {
+      "main": [
+        [
+          {
+            "node": "Enviar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

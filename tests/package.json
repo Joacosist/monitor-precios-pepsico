@@ -1,0 +1,13 @@
+{
+  "name": "pruebas-monitor-precios",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sql": "node probar_sql.mjs",
+    "nodos": "node probar_nodos.mjs",
+    "test": "node probar_sql.mjs && node probar_nodos.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.15"
+  }
+}
