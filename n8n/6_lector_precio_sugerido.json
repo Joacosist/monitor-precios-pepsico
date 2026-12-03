@@ -1,15 +1,5 @@
 {
-  "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "America/Argentina/Buenos_Aires",
-    "saveManualExecutions": true
-  },
-  "pinData": {},
-  "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "name": "6 · Lector de precio sugerido (carga desde el dashboard)",
+  "name": "Precios Snacks · 6 · Lector de precio sugerido (carga desde el dashboard)",
   "nodes": [
     {
       "id": "e0c16a08-d970-4e17-bc36-a56332eac4f9",
@@ -164,6 +154,11 @@
         "options": {
           "queryReplacement": "={{ [ $json.filas, $json.vigencia, $json.lote || '' ] }}"
         }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Precios (Postgres)"
+        }
       }
     },
     {
@@ -203,6 +198,11 @@
         "operation": "executeQuery",
         "query": "select ean, producto, marca, gramaje_g from v_productos where tipo_marca = 'pepsico' and ean ~ '^[0-9]+$' order by marca, producto limit 1500;",
         "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Precios (Postgres)"
+        }
       }
     },
     {
@@ -241,7 +241,12 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 5000
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Gemini gratis (Google AI Studio)"
+        }
+      }
     },
     {
       "id": "9355d9e9-fe87-45c8-a7fe-5f2079ec3721",
@@ -395,5 +400,11 @@
         ]
       ]
     }
-  }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "saveManualExecutions": true
+  },
+  "active": false
 }

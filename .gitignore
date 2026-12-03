@@ -1,6 +1,6 @@
 dashboard/config.local.js
 instalar/claves.local.env
-instalar/*.local.json
+instalar/*.local.*
 n8n/_publicados/
 tests/node_modules/
 tests/salida/

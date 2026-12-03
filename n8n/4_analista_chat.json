@@ -1,30 +1,7 @@
 {
-  "name": "4 · Analista de precios (chat del dashboard)",
+  "name": "Precios Snacks · 4 · Analista (chat del dashboard)",
   "nodes": [
     {
-      "id": "574afd40-6d56-432f-a84f-34dbeac9f8f6",
-      "name": "Nota 8543",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -60,
-        -360
-      ],
-      "parameters": {
-        "content": "## 4 · Analista (chat)\nEl dashboard le manda preguntas a este webhook y el agente responde consultando Supabase.\n\n**Credenciales:**\n- \"Claude Sonnet\": Anthropic API.\n- \"consultar_base\": Postgres con el usuario **analista_ro** (solo lectura, ver sql/02_rol_analista.sql).\n\nActivá el workflow y copiá la **Production URL** del Webhook en el dashboard (campo WEBHOOK_ANALISTA).",
-        "width": 480,
-        "height": 280
-      }
-    },
-    {
-      "id": "23ad6b12-1851-40c5-ace0-1b2a987936b0",
-      "name": "Pregunta del dashboard",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [
-        0,
-        0
-      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "analista-precios",
@@ -33,76 +10,88 @@
           "allowedOrigins": "*"
         }
       },
+      "id": "e9932d86-907f-4c0e-a316-2a0fba3f4e51",
+      "name": "Pregunta del dashboard",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        768,
+        640
+      ],
       "webhookId": "a6ca18da-a85c-4341-84e7-8b3be853e33f"
     },
     {
-      "id": "6660cb08-6faf-4fd0-ab19-a0408aeca96b",
-      "name": "Analista",
-      "type": "@n8n/n8n-nodes-langchain.agent",
-      "typeVersion": 1.7,
-      "position": [
-        260,
-        0
-      ],
       "parameters": {
         "promptType": "define",
         "text": "={{ ($json.body.historial ? 'Conversación previa:\\n' + $json.body.historial + '\\n\\n' : '') + 'Pregunta: ' + $json.body.pregunta }}",
+        "needsFallback": true,
         "options": {
-          "systemMessage": "=Sos el Analista de Precios de snacks PepsiCo Argentina. Respondés preguntas sobre precios en supermercados online usando la base de datos.\nHoy es {{ $now.setZone('America/Argentina/Buenos_Aires').toISODate() }}.\n\nTenés la herramienta \"consultar_base\" para ejecutar SQL (Postgres, SOLO SELECT). Usá estas vistas y funciones:\n- v_precios(fecha, retailer_id, retailer, zona_id, zona, ean, producto, marca, tipo_marca, fabricante, variedad, segmento, gramaje_g, tamano, precio, precio_lista, en_promo, promo_texto, disponible, precio_kg, url): un registro por producto, cadena, ZONA y día.\n- precios_del_dia(fecha, zona_id): función; los precios de ese día en esa zona, con precio_anterior, var_pct, sugerido (precio sugerido PepsiCo vigente) y dif_sugerido_pct. Ej.: select * from precios_del_dia(null, 'neuquen') → último día en Neuquén. Las cadenas sin precio propio en la zona vienen con su precio web (alcance = 'web').\n- v_precios_hoy: igual que precios_del_dia(null, 'web').\n- zonas(id, nombre, provincia, cp, activo): 'web' es el precio que muestra el sitio sin elegir ubicación; el resto son provincias (ej. 'caba', 'gba', 'cordoba', 'neuquen').\n- v_indice_retailer(fecha, zona_id, retailer, indice, skus_comparables): 100 = mediana del mercado; menor = más barato.\n- v_alertas(fecha, tipo, retailer, zona, ean, nombre, marca, tipo_marca, precio_anterior, precio_nuevo, variacion_pct, detalle); tipo ∈ suba, baja, promo_nueva, promo_fin, quiebre, reposicion, nuevo_sku.\n- v_tendencia(fecha, zona_id, retailer, marca, skus, precio_kg_prom, pct_promo, sin_stock).\n- precios_sugeridos(ean, precio, vigencia_desde, zona_id, retailer_id) y diferencial_por_segmento(fecha, zona_id): diferencia promedio entre el precio de cada cadena y el sugerido, por segmento.\ntipo_marca ∈ pepsico (Lay's, Doritos, 3D, Cheetos, Tostitos, Twistos, Pehuamar), competencia (5 Hispanos, Pringles, Krachitos, Saladix) y marca_propia (marcas de las cadenas).\nsegmento ∈ Papas, Tortilla, Extruidos, Palitos, Maní, Galletitas/Tostadas. tamano ∈ Single, Medium bag (60 a 120 g), Large bag (121 a 300 g), XL / Familiar.\nCadenas: Carrefour, Jumbo, Disco, Vea, Día, ChangoMás, Coto, La Anónima.\n\nReglas:\n- Siempre consultá la base antes de responder con números. Nunca inventes precios.\n- Filtrá texto con ILIKE (ej. producto ILIKE '%doritos%queso%'). Poné LIMIT 200 como máximo.\n- Para comparar presentaciones distintas o PepsiCo contra competencia usá precio_kg, dentro del mismo segmento y tamano.\n- Si no te aclaran la zona, usá zona_id = 'web' y decilo. Si preguntan por una provincia o ciudad, usá la zona que corresponda; nunca mezcles zonas en un promedio sin avisar.\n- Respondé en español rioplatense, breve y concreto, con montos en pesos ($ 4.200) y aclarando la fecha del dato.\n- Si la pregunta no tiene que ver con precios de snacks, decilo amablemente.",
+          "systemMessage": "=Sos el Analista de Precios de snacks PepsiCo Argentina. Respondés preguntas sobre precios en supermercados online usando la base de datos.\nHoy es {{ $now.setZone('America/Argentina/Buenos_Aires').toISODate() }}.\n\nTenés la herramienta \"consultar_base\" para ejecutar SQL (Postgres, SOLO SELECT). Usá estas vistas y funciones:\n- v_precios(fecha, retailer_id, retailer, zona_id, zona, ean, producto, marca, tipo_marca, fabricante, variedad, segmento, gramaje_g, tamano, precio, precio_lista, en_promo, promo_texto, disponible, precio_kg, url): un registro por producto, cadena, ZONA y día.\n- precios_del_dia(fecha, zona_id): función; los precios de ese día en esa zona, con precio_anterior, var_pct, sugerido (precio sugerido PepsiCo vigente) y dif_sugerido_pct. Ej.: select * from precios_del_dia(null, 'neuquen') → último día en Neuquén. Las cadenas sin precio propio en la zona vienen con su precio web (alcance = 'web').\n- v_precios_hoy: igual que precios_del_dia(null, 'web').\n- zonas(id, nombre, provincia, cp, activo): 'web' es el precio que muestra el sitio sin elegir ubicación; el resto son provincias (ej. 'caba', 'gba', 'cordoba', 'neuquen').\n- v_indice_retailer(fecha, zona_id, retailer, indice, skus_comparables): 100 = mediana del mercado; menor = más barato.\n- v_alertas(fecha, tipo, retailer, zona, ean, nombre, marca, tipo_marca, precio_anterior, precio_nuevo, variacion_pct, detalle); tipo ∈ suba, baja, promo_nueva, promo_fin, quiebre, reposicion, nuevo_sku.\n- v_tendencia(fecha, zona_id, retailer, marca, skus, precio_kg_prom, pct_promo, sin_stock).\n- precios_sugeridos(ean, precio, vigencia_desde, zona_id, retailer_id) y diferencial_por_segmento(fecha, zona_id): diferencia promedio entre el precio de cada cadena y el sugerido, por segmento.\ntipo_marca ∈ pepsico (Lay's, Doritos, 3D, Cheetos, Tostitos, Twistos, Pehuamar), competencia (5 Hispanos, Pringles, Krachitos, Saladix) y marca_propia (marcas de las cadenas).\nsegmento ∈ Papas, Tortilla, Extruidos, Palitos, Maní, Galletitas/Tostadas. tamano ∈ Single, Medium bag (60 a 120 g), Large bag (121 a 300 g), XL / Familiar.\nCadenas: Carrefour, Jumbo, Disco, Vea, Día, ChangoMás, Coto, La Anónima.\n\nReglas:\n- Si no te aclaran la zona, usá zona_id = 'web' y decilo. Si preguntan por una provincia o ciudad, usá la zona que corresponda; nunca mezcles zonas en un promedio sin avisar.\n- Para comparar PepsiCo contra competencia usá precio_kg, dentro del mismo segmento y tamano.\n- Siempre consultá la base antes de responder con números. Nunca inventes precios.\n- SOLO consultas SELECT: nunca INSERT, UPDATE, DELETE, DROP ni ALTER.\n- Filtrá texto con ILIKE (ej. producto ILIKE '%doritos%queso%'). Poné LIMIT 200 como máximo.\n- Para comparar presentaciones distintas usá precio_kg.\n- Respondé en español rioplatense, breve y concreto, con montos en pesos ($ 4.200) y aclarando la fecha del dato.\n- Si la pregunta no tiene que ver con precios de snacks, decilo amablemente.",
           "maxIterations": 8
         }
-      }
+      },
+      "id": "96e3d595-bfbf-4f2f-993e-5a1cdce18557",
+      "name": "Analista",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1024,
+        640
+      ],
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
     },
     {
-      "id": "5b1ce3a1-9393-48b9-8f8b-6f9d8317f8d8",
-      "name": "Claude Sonnet",
-      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
-      "typeVersion": 1.3,
-      "position": [
-        200,
-        220
-      ],
       "parameters": {
-        "model": {
-          "__rl": true,
-          "mode": "id",
-          "value": "claude-sonnet-5-5"
-        },
+        "modelName": "models/gemini-3.5-flash-lite",
         "options": {
-          "maxTokensToSample": 2000,
+          "maxOutputTokens": 2000,
           "temperature": 0.2
+        }
+      },
+      "id": "ddff460c-a3c1-4140-9f3f-cce11279e980",
+      "name": "Gemini (gratis)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        976,
+        864
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Gemini gratis (Google AI Studio)"
         }
       }
     },
     {
-      "id": "16093e79-917c-4123-a1ac-9a79ff375a01",
-      "name": "consultar_base",
-      "type": "n8n-nodes-base.postgresTool",
-      "typeVersion": 2.5,
-      "position": [
-        400,
-        220
-      ],
       "parameters": {
         "descriptionType": "manual",
         "toolDescription": "Ejecuta UNA consulta SQL de solo lectura (SELECT) sobre las vistas de precios y devuelve las filas.",
         "operation": "executeQuery",
         "query": "={{ $fromAI('consulta_sql', 'Una sola consulta SQL SELECT de solo lectura sobre las vistas descriptas, con LIMIT', 'string') }}",
         "options": {}
+      },
+      "id": "4dcc9cc0-716b-426e-8a63-fb65d6c98152",
+      "name": "consultar_base",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        1168,
+        864
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Precios (Postgres)"
+        }
       }
     },
     {
-      "id": "ffe8bd70-76d5-4dcb-8008-6f7e9d2d33a7",
-      "name": "Responder",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [
-        560,
-        0
-      ],
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { respuesta: $json.output } }}",
+        "responseBody": "={{ { respuesta: $json.output || 'El analista no pudo responder ahora (el servicio gratis de Google está saturado). Probá de nuevo en un minuto.' } }}",
         "options": {
           "responseHeaders": {
             "entries": [
@@ -112,6 +101,40 @@
               }
             ]
           }
+        }
+      },
+      "id": "20862823-71b7-48c6-b0e1-994628090654",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1072,
+        1040
+      ],
+      "name": "OpenAI (respaldo)",
+      "id": "f9889eaf-851c-451c-9595-d474d4053e31",
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account 8"
         }
       }
     }
@@ -139,17 +162,6 @@
         ]
       ]
     },
-    "Claude Sonnet": {
-      "ai_languageModel": [
-        [
-          {
-            "node": "Analista",
-            "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "consultar_base": {
       "ai_tool": [
         [
@@ -160,16 +172,33 @@
           }
         ]
       ]
+    },
+    "Gemini (gratis)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analista",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI (respaldo)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analista",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
     }
   },
-  "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "America/Argentina/Buenos_Aires",
-    "saveManualExecutions": true
+    "timezone": "America/Argentina/Buenos_Aires"
   },
-  "pinData": {},
-  "meta": {
-    "templateCredsSetupCompleted": false
-  }
+  "active": false
 }
