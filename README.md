@@ -10,6 +10,38 @@ Sistema de agentes en **n8n** que todos los días releva los precios de **Lay's,
  24/7  ④ Analista (chat) ◄── Dashboard (HTML) ──► Supabase (lectura)
 ```
 
+## Novedades Demo Day (diciembre 2026)
+
+Detalle completo, con diagramas y el porqué de cada decisión, en **[MEJORAS_DEMO_DAY.md](MEJORAS_DEMO_DAY.md)**.
+
+```
+ cualquier falla ──► ⑦ Avisos de error ──► mail (qué, dónde, link, qué revisar)
+ 8:45  ⑧ Chequeo de salud ──► mail si hay fallas silenciosas (0 precios, nulos, saltos ±60%, 403)
+ 8:50  ⑩ Revisión de normalización ──► mail: aprobar / corregir / descartar (⑪ página de revisión)
+ 9:00  ③ Mail diario + 🎯 alertas accionables arriba
+ c/15' ⑨ Registro de ejecuciones ──► log_ejecuciones ──► pestaña "Estado del sistema"
+ 24/7  ⑫ Agente analista (compartido) ◄── ④ dashboard · ⑬ núcleo de voz ◄── ⑭ Telegram / ⑮ WhatsApp · ⑯ evals
+```
+
+| Qué | Dónde |
+|---|---|
+| Monitoreo y alertas de falla | Workflows 7, 8 y 9 · tablas `log_ejecuciones`, `fallas_notificadas` · pestaña **Estado del sistema** |
+| Human on/in the loop en el Normalizador | Confianza alta/media/baja (triggers en `productos`) · workflows 10 y 11 · tablas `revision_normalizacion`, `reglas_normalizacion` · pestaña **Pendientes de revisión** |
+| Analista por voz (WhatsApp / Telegram) | Workflows 12 a 15 · STT Gemini, TTS ElevenLabs · tabla `consultas_voz` |
+| Evals, alertas accionables y guardrails | Workflow 16 · `evals_preguntas`, `alertas_accionables()` · `analista_ro` de sólo lectura con límite de 50 filas |
+
+### Cómo instalarlo
+
+1. Doble clic en **`instalar/INSTALAR.bat`**.
+2. En el Bloc de notas que se abre, pegá la **API key de n8n** (*Settings → n8n API*, sin vencimiento). Si querés la voz, sumá también las claves de Telegram, ElevenLabs y WhatsApp. Guardá y cerrá.
+3. El instalador corre `sql/04_mejoras_demo_day.sql`, crea las credenciales en n8n, sube y activa los workflows 7 a 16, configura el Error workflow en todos y hace las pruebas reales. La evidencia queda en `docs/capturas/`.
+
+Nada de esto pide escribir claves en el código: las claves quedan en las **credenciales de n8n** y la configuración en la tabla **`config_sistema`** de Supabase (destinatario de los avisos, umbrales, voz, modelos).
+
+Las pruebas automáticas (migración SQL en un Postgres en memoria y lógica de los nodos) se corren con `cd tests && npm install && npm test`.
+
+---
+
 ## Qué hay en esta carpeta
 
 | Archivo | Para qué |
@@ -17,8 +49,13 @@ Sistema de agentes en **n8n** que todos los días releva los precios de **Lay's,
 | `sql/01_esquema.sql` | Tablas, funciones y vistas. Se pega en Supabase. |
 | `sql/02_rol_analista.sql` | Usuario de solo lectura para el agente de chat. |
 | `sql/03_mejoras_v2.sql` | Zonas, competencia, tamaños, precio sugerido e historial. Se corre después del 01. |
-| `n8n/1_recolector.json` … `6_lector_precio_sugerido.json` | Los 6 workflows para importar en n8n. |
-| `dashboard/index.html` | El dashboard (una sola página). |
+| `sql/04_mejoras_demo_day.sql` | Monitoreo, revisión humana, voz, evals y guardrails. Se corre después del 03 (lo hace el instalador). |
+| `n8n/1_recolector.json` … `6_lector_precio_sugerido.json` | Los 6 workflows originales. |
+| `n8n/7_avisos_de_error.json` … `16_evals_analista.json` | Los workflows de las mejoras Demo Day. |
+| `instalar/` | Instalador de un clic (`INSTALAR.bat`) y plantilla de claves. |
+| `tests/` | Pruebas de la migración SQL y de la lógica de los nodos. |
+| `dashboard/index.html` | El dashboard (una sola página). Se puede abrir en una pestaña con `#estado` o `#revision`. |
+| `MEJORAS_DEMO_DAY.md` | Qué cambiamos después del Demo Day, cómo y por qué. |
 
 ## Los 5 agentes
 
