@@ -22,7 +22,7 @@ insert into config_sistema (clave, valor, descripcion) values
   ('token_revision',             md5(random()::text || clock_timestamp()::text), 'Clave de la página de revisión (va en el link del mail)'),
   ('mail_remitente',             null, 'Remitente de los avisos (lo completa el instalador con el del mail diario)'),
   ('hash_salt',                  md5(random()::text || clock_timestamp()::text), 'Sal para guardar hasheados los números de WhatsApp / ids de Telegram'),
-  ('modelo_agente',              'gemini-3.8-flash',      'Modelo Gemini del agente analista (free tier)'),
+  ('modelo_agente',              'gemini-3.5-flash-lite', 'Modelo Gemini del agente analista (free tier; el mismo que ya usaba el workflow 4)'),
   ('modelo_stt',                 'gemini-3.5-flash-lite', 'Modelo Gemini que transcribe los audios (free tier, acepta audio)'),
   ('elevenlabs_voice_id',        'JBFqnCBsd6RMkjVDRZzb',  'Voz de ElevenLabs para las respuestas (el instalador elige una en español si hay)'),
   ('umbral_caida_pct',           '50',  'Alerta si una cadena trae menos de este % de su promedio de 7 días'),
@@ -864,16 +864,59 @@ end $$;
 -- ---------- 4.3 Guardrails del analista ----------
 -- El usuario analista_ro: sólo lectura (también a nivel transacción), con tiempo máximo por consulta,
 -- y sin acceso a las tablas internas (configuración, voz, revisión).
+-- Si 02_rol_analista.sql nunca se corrió, se crea el rol sin login: lo usa consulta_analista() con SET ROLE.
 do $$
+declare t text;
 begin
-  if exists (select 1 from pg_roles where rolname = 'analista_ro') then
-    execute 'alter role analista_ro set default_transaction_read_only = on';
-    execute 'alter role analista_ro set statement_timeout = ''10s''';
-    execute 'revoke insert, update, delete, truncate on all tables in schema public from analista_ro';
-    execute 'revoke all on config_sistema, consultas_voz, fallas_notificadas, reglas_normalizacion, revision_normalizacion, evals_resultados from analista_ro';
-    execute 'grant select on v_evals_resumen to analista_ro';
+  if not exists (select 1 from pg_roles where rolname = 'analista_ro') then
+    create role analista_ro nologin;
   end if;
+  execute 'grant usage on schema public to analista_ro';
+  execute 'grant select on all tables in schema public to analista_ro';
+  execute 'alter role analista_ro set default_transaction_read_only = on';
+  execute 'alter role analista_ro set statement_timeout = ''10s''';
+  execute 'revoke insert, update, delete, truncate on all tables in schema public from analista_ro';
+  execute 'revoke all on config_sistema, consultas_voz, fallas_notificadas, reglas_normalizacion, revision_normalizacion, evals_resultados from analista_ro';
+  -- lectura (RLS) sobre las tablas de datos
+  foreach t in array array['retailers','marcas','productos','precios','alertas','corridas','zonas','retailer_zonas',
+                           'equivalencias','tamanos','precios_sugeridos','log_ejecuciones','evals_preguntas'] loop
+    if to_regclass(t) is not null then
+      execute format('drop policy if exists lectura_analista on %I', t);
+      execute format('create policy lectura_analista on %I for select to analista_ro using (true)', t);
+    end if;
+  end loop;
+  -- el usuario de n8n puede "ponerse" el rol de solo lectura (lo necesita consulta_analista)
+  -- (en Postgres 16+ ser miembro no alcanza: hace falta la opción SET)
+  begin
+    execute format('grant analista_ro to %I with set true, inherit false', current_user);
+  exception when syntax_error or feature_not_supported then
+    execute format('grant analista_ro to %I', current_user);       -- Postgres 15 o anterior
+  end;
 end $$;
+
+-- La herramienta SQL del agente pasa por acá: ejecuta la consulta COMO analista_ro (sólo lectura),
+-- envuelta en un SELECT (no admite INSERT/UPDATE/DELETE ni varias sentencias), con 10 s y 50 filas como máximo.
+-- Así el guardrail no depende de qué credencial Postgres tenga el nodo en n8n.
+create or replace function consulta_analista(p_sql text)
+returns jsonb language plpgsql as $$
+declare r jsonb; q text := regexp_replace(coalesce(p_sql, ''), ';\s*$', '');
+begin
+  if q ~ ';' then
+    return jsonb_build_object('error', 'Sólo se permite UNA consulta SELECT, sin punto y coma.');
+  end if;
+  set local statement_timeout = '10s';
+  set local role analista_ro;
+  begin
+    execute format('select coalesce(jsonb_agg(t), ''[]''::jsonb) from (select * from (%s) as consulta limit 50) t', q) into r;
+  exception when others then
+    reset role;
+    return jsonb_build_object('error', sqlerrm);
+  end;
+  reset role;
+  return jsonb_build_object('filas', r, 'cantidad', jsonb_array_length(r),
+                            'aviso', case when jsonb_array_length(r) = 50 then 'Se muestran sólo 50 filas: agregá filtros o agrupá.' end);
+end $$;
+revoke execute on function consulta_analista(text) from public, anon;
 
 -- ---------- Seguridad ----------
 alter table config_sistema          enable row level security;

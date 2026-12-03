@@ -52,3 +52,11 @@ await q('estado_sistema', `select estado_sistema()`);
 await q('analista_ro read only', `select rolconfig from pg_roles where rolname='analista_ro'`);
 await q('voz', `select registrar_consulta_voz('telegram','12345','cuanto sale doritos','Mil quinientos pesos',2300,true,true) id, (select usuario_hash <> '12345' from consultas_voz limit 1) hasheado`);
 await q('estado pendientes', `select estado_sistema()->'pendientes' p, estado_sistema()->'revision_7d' r, estado_sistema()->'consultas_voz_7d' v`);
+// Guardrails: la herramienta del agente ejecuta como analista_ro
+await q('agente lee', `select consulta_analista('select count(*) as n from v_precios_hoy;') r`);
+await q('agente no borra', `select consulta_analista('delete from precios') r`);
+await q('agente no encadena', `select consulta_analista('select 1; delete from precios') r`);
+await q('agente no escribe vía función', `select consulta_analista($$select revisar_producto('7790310000001','descartar','{}','x')$$) r`);
+await q('agente no lee config', `select consulta_analista('select * from config_sistema') r`);
+await q('límite 50 filas', `select (consulta_analista('select generate_series(1,500) as x') ->> 'cantidad') as n`);
+await q('sigue habiendo precios', `select count(*) from precios`);

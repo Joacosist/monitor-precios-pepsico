@@ -228,8 +228,11 @@ async function main() {
   // ---------- credenciales existentes ----------
   const usos = credencialesUsadas(nuestros);
   const contar = (filtro) => { const m = new Map(); for (const u of usos.filter(filtro)) m.set(u.cred.id, { ...u.cred, n: (m.get(u.cred.id)?.n || 0) + 1 }); return [...m.values()].sort((a, b) => b.n - a.n); };
+  // La credencial Postgres más usada por los nodos de base. El agente no necesita una de sólo lectura:
+  // su herramienta pasa por consulta_analista(), que ejecuta como analista_ro.
+  const rw = contar((u) => u.tipo === 'postgres' && u.nodo.type === 'n8n-nodes-base.postgres')[0];
   const ro = contar((u) => u.nodo.type === 'n8n-nodes-base.postgresTool')[0];
-  const rw = contar((u) => u.tipo === 'postgres' && u.nodo.type === 'n8n-nodes-base.postgres' && u.cred.id !== ro?.id)[0];
+  if (ro && rw && ro.id === rw.id) pendiente('Hallazgo: el agente del chat (workflow 4) usaba la credencial con acceso total. Con el workflow 12 sus consultas pasan a ejecutarse como analista_ro (sólo lectura).');
   const smtp = contar((u) => u.tipo === 'smtp')[0];
   const gem = contar((u) => u.tipo === 'googlePalmApi')[0];
   const nodoMail = usos.find((u) => u.tipo === 'smtp' && /3\s*·/.test(u.wf.name) && !u.nodo.disabled) || usos.find((u) => u.tipo === 'smtp');
@@ -322,8 +325,9 @@ async function main() {
       hecho(`${existente ? 'Actualizado' : 'Creado'}: ${w.name.replace(/^Precios Snacks · /, '')}`);
     }
 
-    // activar los que corren solos (los sub-workflows no necesitan estar activos)
-    const activables = [['8_chequeo_de_salud', true], ['9_registro_de_ejecuciones', Boolean(CREDS.CRED_N8N)], ['10_revision_normalizacion_mail', true],
+    // activar
+    // En n8n 2.x los sub-workflows y el Error workflow también tienen que estar publicados (activos), y antes que quien los llama.
+    const activables = [['7_avisos_de_error', true], ['12_agente_analista', true], ['13_nucleo_de_voz', true], ['8_chequeo_de_salud', true], ['9_registro_de_ejecuciones', Boolean(CREDS.CRED_N8N)], ['10_revision_normalizacion_mail', true],
       ['11_revision_normalizacion_pagina', true], ['16_evals_analista', true], ['14_canal_telegram', Boolean(CREDS.CRED_TELEGRAM)],
       ['15_canal_whatsapp', Boolean(CREDS.CRED_WHATSAPP && CREDS.CRED_WHATSAPP_TRIGGER)]];
     for (const [base, sePuede] of activables) {
@@ -398,10 +402,11 @@ async function pruebas(nuestros) {
     await desactivar(w.id); await borrarWf(w.id);
     const mail = salidaNodo(ej, '¿Primera vez hoy?')?.[0];
     const envio = salidaNodo(ej, 'Enviar aviso')?.[0];
-    evidencia.error = { ejecucion: ej?.id, estado: ej?.status, asunto: mail?.asunto, enviado_a: mail?.destinatario, smtp: envio };
+    evidencia.error = { ejecucion: ej?.id, estado: ej?.status, asunto: mail?.asunto, enviado_a: String(mail?.destinatario || '').replace(/^(.)[^@]*/, '$1***'),
+      smtp: envio ? { destinatarios_aceptados: (envio.accepted || []).length, rechazados: (envio.rejected || []).length } : null };
     if (mail?.html) fs.writeFileSync(path.join(CAPTURAS, '01_mail_error_forzado.html'), mail.html);
     const okE = ej?.status === 'success' && Boolean(envio);
-    resumen.pruebas.push([okE, `Error forzado → mail "${mail?.asunto || '—'}" a ${mail?.destinatario || '—'}${!mail && ej?.status === 'success' ? ' (ya se había avisado hoy: anti-spam)' : ''}`]);
+    resumen.pruebas.push([okE, `Error forzado → mail "${mail?.asunto || '—'}" a ${String(mail?.destinatario || '—').replace(/^(.)[^@]*/, '$1***')}${!mail && ej?.status === 'success' ? ' (ya se había avisado hoy: anti-spam)' : ''}`]);
   } catch (e) { resumen.pruebas.push([false, 'Error forzado: ' + e.message]); }
 
   // 7.2 Producto ambiguo → queda pendiente y fuera del dashboard
@@ -436,10 +441,11 @@ async function pruebas(nuestros) {
     // la página de revisión lo descarta (prueba del POST) y después se borra
     const [{ token }] = await sql(`select cfg('token_revision') as token`, 'token');
     const pag = await fetch(`${K.N8N_URL}/webhook/revision-normalizacion?t=${encodeURIComponent(token)}&ean=${EAN}`);
-    fs.writeFileSync(path.join(CAPTURAS, '02_pagina_revision.html'), await pag.text());
+    const sinClave = (html) => html.split(token).join('CLAVE-OCULTA');      // la evidencia va al repo público
+    fs.writeFileSync(path.join(CAPTURAS, '02_pagina_revision.html'), sinClave(await pag.text()));
     const post = await fetch(`${K.N8N_URL}/webhook/revision-normalizacion`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ t: token, ean: EAN, accion: 'descartar', quien: 'instalador (prueba)' }) });
-    fs.writeFileSync(path.join(CAPTURAS, '03_pagina_revision_confirmacion.html'), await post.text());
+    fs.writeFileSync(path.join(CAPTURAS, '03_pagina_revision_confirmacion.html'), sinClave(await post.text()));
     const [d] = await sql(`select estado_revision from productos where ean = '${EAN}'`, 'prueba: descartado');
     resumen.pruebas.push([d?.estado_revision === 'descartado', `Página de revisión → "Descartar" → estado "${d?.estado_revision}"`]);
   } catch (e) { resumen.pruebas.push([false, 'Producto ambiguo: ' + e.message]); }
